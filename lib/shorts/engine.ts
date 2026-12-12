@@ -243,7 +243,6 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
        ctx.save();
        ctx.translate(Math.sin(t * 1.7) * 1.8, breath);
        ctx.rotate(sway);
-       ctx.restore();
       ctx.drawImage(image, -260, -710, 520, 790);
       // Audio-envelope mouth overlay keeps uploaded/generated artwork responsive to dialogue audio.
       if (talking && mouth > 0.08) {
@@ -254,6 +253,7 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
         if (mouth > .42) { ctx.fillStyle="#ee8297"; ctx.beginPath(); ctx.ellipse(0,-318+opening*.35,10,opening*.28,0,0,Math.PI*2); ctx.fill(); }
         ctx.restore();
       }
+       ctx.restore();
       ctx.restore();
       return;
     }
