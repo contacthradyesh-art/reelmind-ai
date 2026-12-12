@@ -13,7 +13,8 @@ export type Look = {
   glasses: boolean;
 };
 
-export type Character = { id: string; name: string; look: Look };
+export type CharacterKind = "student" | "teacher" | "doctor" | "police" | "farmer" | "grandfather" | "grandmother" | "business" | "artist" | "athlete" | "chef" | "astronaut" | "royal" | "hero" | "villain" | "robot" | "cat" | "dog" | "fairy" | "custom";
+export type Character = { id: string; name: string; look: Look; kind?: CharacterKind };
 
 export type Scene = {
   id: string;
@@ -41,6 +42,31 @@ export const starterCharacters: Character[] = [
   { id: "c2", name: "Aman", look: { skin: "#e8b88f", hair: "#2a1d17", hairStyle: "short", outfit: "#f3e6cf", accent: "#f59e0b", glasses: false } },
   { id: "c3", name: "Kabir", look: { skin: "#d9a67a", hair: "#111111", hairStyle: "cap", outfit: "#5b7a3a", accent: "#22c55e", glasses: true } },
   { id: "c4", name: "Priya", look: { skin: "#f4cfae", hair: "#1a1014", hairStyle: "long", outfit: "#f472b6", accent: "#ec4899", glasses: false } },
+];
+
+
+export const characterPresets: Array<{ name: string; kind: CharacterKind; category: string; look: Look }> = [
+  { name:"School Boy",kind:"student",category:"Students",look:{skin:"#f1c9a5",hair:"#211813",hairStyle:"messy",outfit:"#2563eb",accent:"#facc15",glasses:false}},
+  { name:"School Girl",kind:"student",category:"Students",look:{skin:"#e8b88f",hair:"#211813",hairStyle:"long",outfit:"#ec4899",accent:"#f9a8d4",glasses:false}},
+  { name:"College Student",kind:"student",category:"Students",look:{skin:"#d9a67a",hair:"#171717",hairStyle:"short",outfit:"#0f766e",accent:"#5eead4",glasses:true}},
+  { name:"Teacher",kind:"teacher",category:"Professions",look:{skin:"#f1c9a5",hair:"#4b3024",hairStyle:"bun",outfit:"#7c3aed",accent:"#fbbf24",glasses:true}},
+  { name:"Doctor",kind:"doctor",category:"Professions",look:{skin:"#e8b88f",hair:"#2b211d",hairStyle:"short",outfit:"#f8fafc",accent:"#38bdf8",glasses:false}},
+  { name:"Police Officer",kind:"police",category:"Professions",look:{skin:"#c98c65",hair:"#171717",hairStyle:"cap",outfit:"#1e3a8a",accent:"#facc15",glasses:false}},
+  { name:"Farmer",kind:"farmer",category:"Professions",look:{skin:"#a96845",hair:"#302018",hairStyle:"cap",outfit:"#15803d",accent:"#f59e0b",glasses:false}},
+  { name:"Chef",kind:"chef",category:"Professions",look:{skin:"#f4cfae",hair:"#302018",hairStyle:"short",outfit:"#f8fafc",accent:"#ef4444",glasses:false}},
+  { name:"Businessman",kind:"business",category:"Professions",look:{skin:"#d9a67a",hair:"#171717",hairStyle:"short",outfit:"#1f2937",accent:"#60a5fa",glasses:false}},
+  { name:"Grandfather",kind:"grandfather",category:"Family",look:{skin:"#c98c65",hair:"#b7b7b7",hairStyle:"short",outfit:"#64748b",accent:"#fbbf24",glasses:true}},
+  { name:"Grandmother",kind:"grandmother",category:"Family",look:{skin:"#e8b88f",hair:"#a1a1aa",hairStyle:"bun",outfit:"#9333ea",accent:"#f0abfc",glasses:true}},
+  { name:"Artist",kind:"artist",category:"Creative",look:{skin:"#f1c9a5",hair:"#7c2d12",hairStyle:"messy",outfit:"#db2777",accent:"#facc15",glasses:false}},
+  { name:"Athlete",kind:"athlete",category:"Creative",look:{skin:"#a96845",hair:"#171717",hairStyle:"short",outfit:"#ea580c",accent:"#fde047",glasses:false}},
+  { name:"Astronaut",kind:"astronaut",category:"Fantasy",look:{skin:"#f1c9a5",hair:"#302018",hairStyle:"short",outfit:"#e5e7eb",accent:"#38bdf8",glasses:false}},
+  { name:"Prince",kind:"royal",category:"Fantasy",look:{skin:"#e8b88f",hair:"#4b3024",hairStyle:"long",outfit:"#7e22ce",accent:"#facc15",glasses:false}},
+  { name:"Superhero",kind:"hero",category:"Fantasy",look:{skin:"#c98c65",hair:"#171717",hairStyle:"short",outfit:"#dc2626",accent:"#facc15",glasses:false}},
+  { name:"Villain",kind:"villain",category:"Fantasy",look:{skin:"#d9a67a",hair:"#17121f",hairStyle:"messy",outfit:"#312e81",accent:"#a78bfa",glasses:false}},
+  { name:"Robot",kind:"robot",category:"Fantasy",look:{skin:"#aeb8c5",hair:"#64748b",hairStyle:"short",outfit:"#475569",accent:"#22d3ee",glasses:true}},
+  { name:"Cute Cat",kind:"cat",category:"Animals",look:{skin:"#f2c7a5",hair:"#7c4a2d",hairStyle:"messy",outfit:"#f97316",accent:"#fdba74",glasses:false}},
+  { name:"Cute Dog",kind:"dog",category:"Animals",look:{skin:"#c98c65",hair:"#5b3926",hairStyle:"messy",outfit:"#16a34a",accent:"#86efac",glasses:false}},
+  { name:"Fairy",kind:"fairy",category:"Fantasy",look:{skin:"#f4cfae",hair:"#9333ea",hairStyle:"long",outfit:"#a855f7",accent:"#f9a8d4",glasses:false}}
 ];
 
 let counter = 0;
