@@ -191,6 +191,15 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
     const image = getCharacterArt(premiumArt);
     if (image) {
       ctx.drawImage(image, -260, -710, 520, 790);
+      // Audio-envelope mouth overlay keeps uploaded/generated artwork responsive to dialogue audio.
+      if (talking && mouth > 0.08) {
+        const opening = clamp(mouth) * 34;
+        ctx.save();
+        ctx.fillStyle = "#421626";
+        ctx.beginPath(); ctx.ellipse(0,-318,18+opening*.32,4+opening,0,0,Math.PI*2); ctx.fill();
+        if (mouth > .42) { ctx.fillStyle="#ee8297"; ctx.beginPath(); ctx.ellipse(0,-318+opening*.35,10,opening*.28,0,0,Math.PI*2); ctx.fill(); }
+        ctx.restore();
+      }
       ctx.restore();
       return;
     }
@@ -228,7 +237,6 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   else if (pose === "waving") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-190+bob); ctx.quadraticCurveTo(220,-300+bob,205+Math.sin(t*8)*22,-425+bob); ctx.stroke(); ctx.fillStyle=L.skin; ctx.beginPath(); ctx.ellipse(205+Math.sin(t*8)*22,-438+bob,25,31,-.2,0,7); ctx.fill(); }
   // Procedural 2D bone rig: articulated legs, knees and feet animate from the selected motion profile.
   const legSwing = Math.sin(t * (pose === "running" ? 10 : 5.2)) * (stride ? 48 * stride : 0);
-  const legSpread = pose === "sitting" ? 42 : 0;
   for (const sx of [-1, 1]) {
     const hipX = sx * 72, kneeX = sx * (pose === "sitting" ? 128 : 76) + legSwing * (sx > 0 ? 1 : -1) * .55;
     const kneeY = pose === "sitting" ? 170 : 190 + Math.abs(legSwing) * .12;
