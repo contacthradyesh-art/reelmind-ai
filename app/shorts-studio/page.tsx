@@ -180,7 +180,9 @@ export default function ShortsStudioPage() {
   const total = totalDuration(project);
   const active = project.scenes.find((s) => s.id === activeId) ?? project.scenes[0];
   const selectedCharacter = project.characters.find((c) => c.id === selectedCharacterId) ?? project.characters[0];
-  const presetCategories = ["All","Students","Professions","Family","Creative","Fantasy","Animals"];\n  const backgroundCategories = ["All", ...Array.from(new Set(BACKGROUND_PRESETS.map((item) => item.category)))];\n  const visibleBackgrounds = BACKGROUND_PRESETS.filter((item) => (backgroundCategory === "All" || item.category === backgroundCategory) && (item.name.toLowerCase().includes(backgroundSearch.toLowerCase()) || item.category.toLowerCase().includes(backgroundSearch.toLowerCase())));
+  const presetCategories = ["All","Students","Professions","Family","Creative","Fantasy","Animals"];
+  const backgroundCategories = ["All", ...Array.from(new Set(BACKGROUND_PRESETS.map((item) => item.category)))];
+  const visibleBackgrounds = BACKGROUND_PRESETS.filter((item) => (backgroundCategory === "All" || item.category === backgroundCategory) && (item.name.toLowerCase().includes(backgroundSearch.toLowerCase()) || item.category.toLowerCase().includes(backgroundSearch.toLowerCase())));
 
   const draw = useCallback((t: number, amp?: number) => {
     const c = canvasRef.current; const ctx = c?.getContext("2d");
