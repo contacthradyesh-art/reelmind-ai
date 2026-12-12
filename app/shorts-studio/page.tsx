@@ -17,14 +17,16 @@ function Select<T extends string>({ label, value, options, onChange }: { label: 
     </label>
   );
 }
-function CharacterAvatar({ character, size = "small", mood = "happy" }: { character: Character; size?: "small" | "large"; mood?: Mood }) {
+function CharacterAvatar({ character, size = "small", mood = "happy", fullBody = false }: { character: Character; size?: "small" | "large"; mood?: Mood; fullBody?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas=ref.current, ctx=canvas?.getContext("2d"); if(!canvas||!ctx)return;
     const w=canvas.width,h=canvas.height; const g=ctx.createLinearGradient(0,0,w,h); g.addColorStop(0,"#40305d");g.addColorStop(1,"#17283d");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
-    drawCharacter(ctx,character,w/2,h*(size==="large"?.88:.92),size==="large"?.54:.22,1.2,0,mood,1,false);
-  },[character,size,mood]);
-  return <canvas ref={ref} width={size==="large"?540:120} height={size==="large"?440:120} className="h-full w-full" aria-label={character.name}/>;
+    const baseY=size==="large"?(fullBody?365:390):110; const scale=size==="large"?(fullBody?.47:.54):.22;
+    drawCharacter(ctx,character,w/2,baseY,scale,1.2,0,mood,1,false);
+    if(size==="large"&&fullBody){ctx.strokeStyle=character.look.outfit;ctx.lineWidth=44;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(w/2-62,baseY-5);ctx.lineTo(w/2-72,h-22);ctx.moveTo(w/2+62,baseY-5);ctx.lineTo(w/2+72,h-22);ctx.stroke();ctx.strokeStyle="#24202d";ctx.lineWidth=18;ctx.beginPath();ctx.moveTo(w/2-72,h-22);ctx.lineTo(w/2-105,h-8);ctx.moveTo(w/2+72,h-22);ctx.lineTo(w/2+105,h-8);ctx.stroke();}
+  },[character,size,mood,fullBody]);
+  return <canvas ref={ref} width={size==="large"?540:120} height={size==="large"?(fullBody?560:440):120} className="h-full w-full" aria-label={character.name}/>;
 }
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 type StoredAudioAsset = { key: string; name: string; blob: Blob };
@@ -426,7 +428,7 @@ export default function ShortsStudioPage() {
               </aside>
               <section className="min-w-0 space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-[10px] font-bold tracking-widest text-zinc-400">CHARACTER PREVIEW & RIGGING STAGE</p><p className="mt-1 text-sm font-bold">Character Preview — {selectedCharacter.name}</p></div><div className="flex gap-1 rounded-lg border border-white/10 p-1"><button onClick={()=>setPreviewMode("half")} className={`rounded-md px-2 py-1 text-[10px] ${previewMode==="half"?"gradient-button":""}`}>Half-Body</button><button onClick={()=>setPreviewMode("full")} className={`rounded-md px-2 py-1 text-[10px] ${previewMode==="full"?"gradient-button":""}`}>Full-Body</button></div></div>
-                <div className="relative flex h-[350px] items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-slate-700 to-slate-900"><div className="absolute inset-0 opacity-20" style={{backgroundImage:"linear-gradient(rgba(255,255,255,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.15) 1px,transparent 1px)",backgroundSize:"24px 24px"}}/><div className="relative z-10 h-full w-full max-w-[430px]"><CharacterAvatar character={selectedCharacter} size="large" mood={previewMood}/></div><div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/20"/></div>
+                <div className="relative flex h-[350px] items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-slate-700 to-slate-900"><div className="absolute inset-0 opacity-20" style={{backgroundImage:"linear-gradient(rgba(255,255,255,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.15) 1px,transparent 1px)",backgroundSize:"24px 24px"}}/><div className="relative z-10 h-full w-full max-w-[430px]"><CharacterAvatar character={selectedCharacter} size="large" mood={previewMood} fullBody={previewMode==="full"}/></div><div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/20"/></div>
                 <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-bold">Lip-Sync & Eye-Blink Test</p><span className="text-[10px] text-emerald-300">● Auto Blink Preview</span></div>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-2"><span className="text-[10px] text-zinc-300">Preview Stage · Character rig</span><button onClick={()=>{if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Hello, main "+selectedCharacter.name+" hoon!");const v=voiceOptions.find(x=>x.voiceURI===selectedCharacter.voiceURI);if(v)u.voice=v;u.rate=selectedCharacter.voiceRate??1;u.pitch=selectedCharacter.voicePitch??1;window.speechSynthesis.speak(u);}} className="rounded-lg border border-violet-400/30 px-3 py-2 text-[10px] text-violet-200">♫ Test Character Voice</button></div>
                 <div><p className="mb-2 text-[10px] font-bold text-zinc-400">EXPRESSION QUICK-SWITCHES</p><div className="flex flex-wrap gap-2">{([{m:"happy",label:"😊 Happy"},{m:"sad",label:"😢 Sad"},{m:"surprised",label:"😮 Surprised"},{m:"angry",label:"😠 Angry"},{m:"calm",label:"😌 Confessional"}] as const).map(x=><button key={x.m} onClick={()=>setPreviewMood(x.m)} className={`rounded-lg border px-3 py-2 text-[10px] ${previewMood===x.m?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.label}</button>)}</div></div>
