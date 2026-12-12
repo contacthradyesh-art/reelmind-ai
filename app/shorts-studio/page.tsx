@@ -18,6 +18,44 @@ function Select<T extends string>({ label, value, options, onChange }: { label: 
   );
 }
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+type StoredAudioAsset = { key: string; name: string; blob: Blob };
+const AUDIO_DB = "reelmind-shorts-audio-v1";
+const AUDIO_STORE = "assets";
+function openAudioDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(AUDIO_DB, 1);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(AUDIO_STORE)) request.result.createObjectStore(AUDIO_STORE, { keyPath: "key" }); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function saveAudioAsset(key: string, file: File): Promise<void> {
+  const db = await openAudioDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, "readwrite");
+    tx.objectStore(AUDIO_STORE).put({ key, name: file.name, blob: file } satisfies StoredAudioAsset);
+    tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+async function readAudioAsset(key: string): Promise<StoredAudioAsset | null> {
+  const db = await openAudioDb();
+  const result = await new Promise<StoredAudioAsset | null>((resolve, reject) => {
+    const request = db.transaction(AUDIO_STORE, "readonly").objectStore(AUDIO_STORE).get(key);
+    request.onsuccess = () => resolve((request.result as StoredAudioAsset | undefined) ?? null);
+    request.onerror = () => reject(request.error);
+  });
+  db.close(); return result;
+}
+async function deleteAudioAsset(key: string): Promise<void> {
+  const db = await openAudioDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, "readwrite"); tx.objectStore(AUDIO_STORE).delete(key);
+    tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
 
 export default function ShortsStudioPage() {
   const [project, setProject] = useState<Project>({ characters: starterCharacters, scenes: starterScenes });
@@ -108,6 +146,46 @@ export default function ShortsStudioPage() {
     kitRef.current = { ctx, analyser, dest };
     return kitRef.current;
   };
+
+
+  useEffect(() => {
+    if (!loaded) return;
+    let cancelled = false;
+    const hydrateAudio = async () => {
+      try {
+        const kit = ensureAudio();
+        const names: Record<string, string> = {};
+        for (const scene of projectRef.current.scenes) {
+          const stored = await readAudioAsset(`voice:${scene.id}`);
+          if (stored) {
+            const buffer = await kit.ctx.decodeAudioData(await stored.blob.arrayBuffer());
+            if (cancelled) return;
+            buffersRef.current.set(scene.id, buffer); names[scene.id] = stored.name;
+          }
+          const sfx = await readAudioAsset(`sfx:${scene.id}`);
+          if (sfx) {
+            const buffer = await kit.ctx.decodeAudioData(await sfx.blob.arrayBuffer());
+            if (cancelled) return;
+            sfxBuffersRef.current.set(scene.id, buffer);
+            setSfxName((current) => ({ ...current, [scene.id]: sfx.name }));
+          }
+        }
+        const bgm = await readAudioAsset("bgm");
+        if (bgm) {
+          bgmBufferRef.current = await kit.ctx.decodeAudioData(await bgm.blob.arrayBuffer());
+          if (!cancelled) setBgmName(bgm.name);
+        }
+        if (!cancelled) {
+          setAudioNames(names);
+          if (Object.keys(names).length || bgm || Object.keys(sfxName).length) setStatus("Saved audio tracks restored from this device.");
+        }
+      } catch {
+        if (!cancelled) setStatus("Project loaded. Some saved audio could not be restored; please re-attach it.");
+      }
+    };
+    void hydrateAudio();
+    return () => { cancelled = true; };
+  }, [loaded]);
 
   const stopPlayback = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -216,14 +294,14 @@ export default function ShortsStudioPage() {
   const attachAudio = async (file: File) => {
     try {
       const kit = ensureAudio(); const buf = await kit.ctx.decodeAudioData(await file.arrayBuffer());
-      buffersRef.current.set(active.id, buf); setAudioNames((n) => ({ ...n, [active.id]: file.name }));
+      buffersRef.current.set(active.id, buf); setAudioNames((n) => ({ ...n, [active.id]: file.name }));\n      await saveAudioAsset(`voice:${active.id}`, file);
       patchScene(active.id, { duration: Math.ceil((buf.duration + 0.4) * 10) / 10 });
       setStatus(`Audio lag gaya: ${file.name} (${buf.duration.toFixed(1)}s). Lip-sync audio se chalega.`);
     } catch { setStatus("Ye audio file decode nahi hui. MP3/WAV/M4A try karo."); }
   };
-  const removeAudio = () => { buffersRef.current.delete(active.id); setAudioNames((n) => { const c = { ...n }; delete c[active.id]; return c; }); };
-  const attachBgm = async (file: File) => { try { const kit = ensureAudio(); bgmBufferRef.current = await kit.ctx.decodeAudioData(await file.arrayBuffer()); setBgmName(file.name); setStatus(`Background music added: ${file.name}`); } catch { setStatus("BGM decode nahi hui. MP3/WAV try karo."); } };
-  const attachSfx = async (file: File) => { try { const kit = ensureAudio(); sfxBuffersRef.current.set(active.id, await kit.ctx.decodeAudioData(await file.arrayBuffer())); setSfxName(n => ({ ...n, [active.id]: file.name })); setStatus(`SFX added: ${file.name}`); } catch { setStatus("SFX decode nahi hui. MP3/WAV try karo."); } };
+  const removeAudio = () => { buffersRef.current.delete(active.id); void deleteAudioAsset(`voice:${active.id}`); setAudioNames((n) => { const c = { ...n }; delete c[active.id]; return c; }); };
+  const attachBgm = async (file: File) => { try { const kit = ensureAudio(); bgmBufferRef.current = await kit.ctx.decodeAudioData(await file.arrayBuffer()); await saveAudioAsset("bgm", file); setBgmName(file.name); setStatus(`Background music added: ${file.name}`); } catch { setStatus("BGM decode nahi hui. MP3/WAV try karo."); } };
+  const attachSfx = async (file: File) => { try { const kit = ensureAudio(); sfxBuffersRef.current.set(active.id, await kit.ctx.decodeAudioData(await file.arrayBuffer())); await saveAudioAsset(`sfx:${active.id}`, file); setSfxName(n => ({ ...n, [active.id]: file.name })); setStatus(`SFX added: ${file.name}`); } catch { setStatus("SFX decode nahi hui. MP3/WAV try karo."); } };
 
   const makeScript = async () => {
     if (!topic.trim()) { setStatus("Pehle topic likho."); return; }
@@ -233,7 +311,7 @@ export default function ShortsStudioPage() {
       if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const s = toScenes(d.scenes, project.characters); if (s.length) { scenes = s; setStatus("AI script ready! Ab edit karo ya play dabao."); } }
     } catch { /* fall back below */ }
     if (!scenes) { scenes = buildLocalScript(topic, style, project.characters); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
-    buffersRef.current.clear(); setAudioNames({});
+    buffersRef.current.clear(); setAudioNames({});\n    for (const scene of projectRef.current.scenes) { void deleteAudioAsset(`voice:${scene.id}`); void deleteAudioAsset(`sfx:${scene.id}`); }
     setProject((p) => ({ ...p, scenes: scenes! })); setActiveId(scenes[0].id); tRef.current = 0; setUiT(0); setAiBusy(false);
   };
 
@@ -332,8 +410,8 @@ export default function ShortsStudioPage() {
                 <div className="flex flex-wrap gap-2"><label className="cursor-pointer rounded-xl border border-fuchsia-400/40 px-4 py-2 text-xs">＋ Attach Voiceover<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachAudio(f);e.target.value="";}}/></label>{audioNames[active.id]&&<><span className="self-center text-xs text-violet-200">♫ {audioNames[active.id]}</span><button onClick={removeAudio} className="text-xs text-red-300">Remove</button></>}</div>
                 <div className="mt-4 flex h-12 items-center gap-[3px] overflow-hidden rounded-lg bg-black/30 px-3">{Array.from({length:90},(_,i)=><i key={i} className="w-1 shrink-0 rounded-full bg-violet-400/70" style={{height:`${8+((i*17)%34)}px`}}/>)}</div>
               </div>
-              <div className="rounded-2xl border border-white/10 p-4"><p className="label">BACKGROUND MUSIC</p><p className="mb-3 text-xs text-zinc-400">{bgmName||"No BGM attached"} · Entire short ke neeche chalega.</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">＋ Add BGM<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachBgm(f);e.target.value="";}}/></label><button onClick={()=>{bgmBufferRef.current=null;setBgmName("");}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove BGM</button></div></div>
-              <div className="rounded-2xl border border-white/10 p-4"><p className="label">SOUND EFFECT · SELECTED SCENE</p><p className="mb-3 text-xs text-zinc-400">{sfxName[active.id]||"No SFX on this scene"}</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">✦ Add SFX<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachSfx(f);e.target.value="";}}/></label><button onClick={()=>{sfxBuffersRef.current.delete(active.id);setSfxName(n=>{const x={...n};delete x[active.id];return x;});}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove</button></div></div>
+              <div className="rounded-2xl border border-white/10 p-4"><p className="label">BACKGROUND MUSIC</p><p className="mb-3 text-xs text-zinc-400">{bgmName||"No BGM attached"} · Entire short ke neeche chalega.</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">＋ Add BGM<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachBgm(f);e.target.value="";}}/></label><button onClick={()=>{bgmBufferRef.current=null;void deleteAudioAsset("bgm");setBgmName("");}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove BGM</button></div></div>
+              <div className="rounded-2xl border border-white/10 p-4"><p className="label">SOUND EFFECT · SELECTED SCENE</p><p className="mb-3 text-xs text-zinc-400">{sfxName[active.id]||"No SFX on this scene"}</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">✦ Add SFX<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachSfx(f);e.target.value="";}}/></label><button onClick={()=>{sfxBuffersRef.current.delete(active.id);void deleteAudioAsset(`sfx:${active.id}`);setSfxName(n=>{const x={...n};delete x[active.id];return x;});}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove</button></div></div>
               <label className="flex items-center gap-3 text-xs"><input type="checkbox" checked={loopPlayback} onChange={e=>setLoopPlayback(e.target.checked)}/>Loop playback and background music</label>
               <p className="text-xs text-zinc-500">Audio tracks are mixed into the WebM export. Voice preview from the browser is not embedded in the exported file.</p>
             </div>
