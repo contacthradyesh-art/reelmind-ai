@@ -11,10 +11,12 @@ export type Look = {
   outfit: string;
   accent: string;
   glasses: boolean;
+  outfitStyle?: "tee" | "jacket" | "traditional" | "uniform" | "dress" | "armor";
+  accessory?: "none" | "headband" | "earrings" | "scarf" | "crown" | "mask";
 };
 
 export type CharacterKind = "student" | "teacher" | "doctor" | "police" | "farmer" | "grandfather" | "grandmother" | "business" | "artist" | "athlete" | "chef" | "astronaut" | "royal" | "hero" | "villain" | "robot" | "cat" | "dog" | "fairy" | "custom";
-export type Character = { id: string; name: string; look: Look; kind?: CharacterKind };
+export type Character = { id: string; name: string; look: Look; kind?: CharacterKind; voiceURI?: string; voiceRate?: number; voicePitch?: number; defaultPose?: "idle" | "explaining" | "shocked" | "thinking" | "hands-hips" | "expressive" };
 
 export type Scene = {
   id: string;
