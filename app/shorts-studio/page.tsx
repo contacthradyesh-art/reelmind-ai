@@ -28,6 +28,23 @@ function CharacterAvatar({ character, size = "small", mood = "happy", fullBody =
   },[character,size,mood,fullBody]);
   return <canvas ref={ref} width={size==="large"?540:120} height={size==="large"?(fullBody?560:440):120} className="h-full w-full" aria-label={character.name}/>;
 }
+async function compressCharacterArtwork(file: File): Promise<string> {
+  if (!file.type.startsWith("image/") || file.size > 12 * 1024 * 1024) throw new Error("Unsupported image");
+  const bitmap = await createImageBitmap(file);
+  const ratio = Math.min(1, 768 / bitmap.width, 1152 / bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+  canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  let data = canvas.toDataURL("image/webp", .86);
+  if (data.length > 1_100_000) data = canvas.toDataURL("image/webp", .68);
+  if (data.length > 1_500_000) throw new Error("Image too large after compression");
+  return data;
+}
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 type StoredAudioAsset = { key: string; name: string; blob: Blob };
 const AUDIO_DB = "reelmind-shorts-audio-v1";
@@ -172,6 +189,12 @@ export default function ShortsStudioPage() {
     } catch { /* ignore broken save */ }
     setLoaded(true);
   }, []);
+
+  useEffect(() => {
+    const redrawPremiumArt = () => draw(tRef.current);
+    window.addEventListener("reelmind-character-art-loaded", redrawPremiumArt);
+    return () => window.removeEventListener("reelmind-character-art-loaded", redrawPremiumArt);
+  }, [draw]);
 
   useEffect(() => {
     projectRef.current = project; optsRef.current = { captions, quality }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
@@ -504,6 +527,19 @@ export default function ShortsStudioPage() {
                 <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/10 p-1">{([{id:"appearance",label:"Appearance"},{id:"voice",label:"Default Voice"},{id:"poses",label:"Poses & Gestures"}] as const).map(x=><button key={x.id} onClick={()=>setCustomizerTab(x.id)} className={`rounded-md px-1 py-2 text-[9px] ${customizerTab===x.id?"bg-violet-500/30 text-white":"text-zinc-400"}`}>{x.label}</button>)}</div>
                 {customizerTab==="appearance"&&<div className="space-y-3">
                   <label className="block"><span className="label">CHARACTER NAME</span><input className="field" value={selectedCharacter.name} onChange={e=>patchChar(selectedCharacter.id,{name:e.target.value.slice(0,24)})}/></label>
+                  <div className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[.06] p-3">
+                    <p className="label">PREMIUM CHARACTER ART · PHOTOREAL / 3D LOOK</p>
+                    <p className="mb-2 text-[10px] leading-4 text-zinc-400">Transparent PNG/WebP artwork upload karo. AI image tool se full-body character ko transparent background mein banao. Same character identity maintain karne ke liye har expression mein same face, hair aur outfit rakho.</p>
+                    <label className="block cursor-pointer rounded-lg border border-fuchsia-400/40 px-3 py-2 text-center text-[10px] font-bold text-fuchsia-100 hover:bg-fuchsia-500/10">＋ Upload Premium Character (PNG / WebP)
+                      <input type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;try{const art=await compressCharacterArtwork(file);patchChar(selectedCharacter.id,{artwork:art,artworkExpressions:{}});setStatus("Premium character artwork added. Vector look settings are preserved; upload expression variants for mood changes.");}catch{setStatus("Image process nahi hui. PNG, WebP ya JPG image try karo (max 12 MB).");}}}/>
+                    </label>
+                    {selectedCharacter.artwork&&<div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-emerald-300">✓ Premium artwork active</span><button onClick={()=>patchChar(selectedCharacter.id,{artwork:undefined,artworkExpressions:undefined})} className="text-[10px] text-red-300">Remove artwork</button></div>}
+                    <label className="mt-3 block cursor-pointer rounded-lg border border-white/15 px-3 py-2 text-center text-[10px] hover:bg-white/5">＋ Add “{previewMood}” expression image
+                      <input type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;try{const art=await compressCharacterArtwork(file);patchChar(selectedCharacter.id,{artworkExpressions:{...(selectedCharacter.artworkExpressions??{}),[previewMood]:art}});setStatus(previewMood+" expression artwork added.");}catch{setStatus("Expression image process nahi hui. PNG/WebP/JPG try karo.");}}}/>
+                    </label>
+                    <p className="mt-2 text-[9px] text-zinc-500">{Object.keys(selectedCharacter.artworkExpressions??{}).length} mood expression(s) added · Missing expressions use the main artwork.</p>
+                    <p className="mt-1 text-[9px] text-amber-200/80">Note: Uploaded artwork is image-based. For true talking lip-sync and editable 3D rigging, a multi-mouth/expression rig or AI animation provider is still required.</p>
+                  </div>
                   <div><p className="label">Hairstyle</p><div className="grid grid-cols-5 gap-1">{HAIR_STYLES.map((h,i)=><button key={h} onClick={()=>patchLook(selectedCharacter,{hairStyle:h})} className={`rounded-lg border p-2 text-base ${selectedCharacter.look.hairStyle===h?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{["💇","💇‍♂️","👩","👱","🧢"][i]}</button>)}</div></div>
                   <div><p className="label">Hair Color</p><div className="flex flex-wrap gap-2">{["#211813","#171717","#70452b","#b7b7b7","#9333ea","#db2777"].map(col=><button key={col} onClick={()=>patchLook(selectedCharacter,{hair:col})} className="h-6 w-6 rounded-full border border-white/40" style={{background:col}}/>)}</div></div>
                   <div><p className="label">Outfit & Clothes</p><div className="flex flex-wrap gap-1">{([{v:"tee",l:"Casual Tee"},{v:"jacket",l:"Jacket"},{v:"traditional",l:"Traditional"},{v:"uniform",l:"Uniform"},{v:"dress",l:"Dress"},{v:"armor",l:"Hero Suit"}] as const).map(x=><button key={x.v} onClick={()=>patchLook(selectedCharacter,{outfitStyle:x.v})} className={`rounded-lg border px-2 py-1.5 text-[9px] ${selectedCharacter.look.outfitStyle===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div><div className="mt-2 flex flex-wrap gap-2">{["#a855f7","#1f2937","#dc2626","#16a34a","#0ea5e9","#f97316","#ec4899"].map(col=><button key={col} onClick={()=>patchLook(selectedCharacter,{outfit:col})} className="h-6 w-6 rounded-full border border-white/40" style={{background:col}}/>)}</div></div>
