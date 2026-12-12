@@ -16,7 +16,7 @@ export type Look = {
 };
 
 export type CharacterKind = "student" | "teacher" | "doctor" | "police" | "farmer" | "grandfather" | "grandmother" | "business" | "artist" | "athlete" | "chef" | "astronaut" | "royal" | "hero" | "villain" | "robot" | "cat" | "dog" | "fairy" | "custom";
-export type Character = { id: string; name: string; look: Look; kind?: CharacterKind; voiceURI?: string; customVoiceName?: string; voiceRate?: number; voicePitch?: number; defaultPose?: "idle" | "explaining" | "shocked" | "thinking" | "hands-hips" | "expressive" };
+export type Character = { id: string; name: string; look: Look; artwork?: string; artworkExpressions?: Partial<Record<Mood, string>>; kind?: CharacterKind; voiceURI?: string; customVoiceName?: string; voiceRate?: number; voicePitch?: number; defaultPose?: "idle" | "explaining" | "shocked" | "thinking" | "hands-hips" | "expressive" };
 
 export type Scene = {
   id: string;
