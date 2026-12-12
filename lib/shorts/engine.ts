@@ -2,7 +2,7 @@ import type { Bg, Character, Fx, Mood, Project } from "./types";
 
 export const VW = 1080;
 export const VH = 1920;
-const BASE_Y = 1290;
+const BASE_Y = 1620;
 const OUT = "#15121c";
 
 type Ctx = CanvasRenderingContext2D;
@@ -176,7 +176,10 @@ function softShadow(ctx: Ctx, x: number, y: number, rx: number, ry: number, colo
 
 export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, scale: number, t: number, mouth: number, mood: Mood, face: 1 | -1, talking: boolean) {
   const L = ch.look;
-  const bob = Math.sin(t * 2.2) * 7 + (talking ? Math.abs(Math.sin(t * 9)) * 6 : 0);
+  const pose = ch.defaultPose ?? "idle";
+  const stride = pose === "running" ? 1.45 : pose === "walking" ? 0.72 : pose === "dancing" ? 1.05 : 0;
+  const jump = pose === "jumping" ? Math.abs(Math.sin(t * 3.2)) * 72 : 0;
+  const bob = Math.sin(t * 2.2) * 5 + (talking ? Math.abs(Math.sin(t * 9)) * 4 : 0) - jump;
   ctx.save();
   ctx.translate(x, y); ctx.scale(scale * face, scale);
   ctx.rotate(Math.sin(t * 1.3) * 0.015 + (talking ? Math.sin(t * 4) * 0.02 : 0));
@@ -200,12 +203,12 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
     ctx.beginPath(); ctx.roundRect(-190, -590 + bob, 380, 520, 150); fillOut(ctx, L.hair);
   }
   // Natural arms and hands are drawn behind the torso so the character has a complete silhouette.
-  if (!ch.defaultPose || ch.defaultPose === "idle") {
+  if (pose === "idle" || pose === "walking" || pose === "running" || pose === "dancing") {
     for (const sx of [-1, 1]) {
       ctx.save();
       ctx.lineCap = "round"; ctx.lineJoin = "round";
       ctx.strokeStyle = shade(L.skin, -24); ctx.lineWidth = 48;
-      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.bezierCurveTo(sx * 205, -150 + bob, sx * 218, -55, sx * 190, 4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.bezierCurveTo(sx * (205 + Math.sin(t * 5 * (stride || .25) + sx) * 22), -150 + bob, sx * 218, -55 + bob, sx * 190, 4 + bob); ctx.stroke();
       ctx.strokeStyle = L.skin; ctx.lineWidth = 37;
       ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.bezierCurveTo(sx * 205, -150 + bob, sx * 218, -55, sx * 190, 4); ctx.stroke();
       ctx.fillStyle = surface(ctx, shade(L.skin, 20), shade(L.skin, -22), sx * 170, -170 + bob, sx * 190, 18);
@@ -222,6 +225,24 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   else if (ch.defaultPose === "explaining" || ch.defaultPose === "expressive") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-190+bob); ctx.quadraticCurveTo(235,-280+bob,245,-355+bob); ctx.stroke(); ctx.fillStyle=L.skin; ctx.beginPath(); ctx.arc(245,-355+bob,23,0,7); ctx.fill(); }
   else if (ch.defaultPose === "thinking") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-185+bob); ctx.quadraticCurveTo(185,-300+bob,85,-330+bob); ctx.stroke(); }
   else if (ch.defaultPose === "shocked") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; for(const sx of [-1,1]) { ctx.beginPath(); ctx.moveTo(sx*145,-180+bob); ctx.lineTo(sx*205,-360+bob); ctx.stroke(); } }
+  // Procedural 2D bone rig: articulated legs, knees and feet animate from the selected motion profile.
+  const legSwing = Math.sin(t * (pose === "running" ? 10 : 5.2)) * (stride ? 48 * stride : 0);
+  const legSpread = pose === "sitting" ? 42 : 0;
+  for (const sx of [-1, 1]) {
+    const hipX = sx * 72, kneeX = sx * (pose === "sitting" ? 128 : 76) + legSwing * (sx > 0 ? 1 : -1) * .55;
+    const kneeY = pose === "sitting" ? 170 : 190 + Math.abs(legSwing) * .12;
+    const ankleX = sx * 88 + legSwing * (sx > 0 ? 1 : -1);
+    const ankleY = pose === "sitting" ? 260 : 355 - Math.abs(legSwing) * .25;
+    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = shade(L.outfit,-48); ctx.lineWidth = 66;
+    ctx.beginPath(); ctx.moveTo(hipX,35+bob); ctx.quadraticCurveTo(hipX+sx*12,kneeY*.55+bob,kneeX,kneeY+bob); ctx.lineTo(ankleX,ankleY+bob); ctx.stroke();
+    ctx.strokeStyle = surface(ctx,shade(L.outfit,18),shade(L.outfit,-24),hipX,35+bob,ankleX,ankleY+bob); ctx.lineWidth = 54;
+    ctx.beginPath(); ctx.moveTo(hipX,35+bob); ctx.quadraticCurveTo(hipX+sx*12,kneeY*.55+bob,kneeX,kneeY+bob); ctx.lineTo(ankleX,ankleY+bob); ctx.stroke();
+    ctx.fillStyle = "#25212b"; ctx.strokeStyle = "#100e16"; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.roundRect(ankleX-38,ankleY-8+bob,78,34,14); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.28)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ankleX-20,ankleY+2+bob); ctx.lineTo(ankleX+18,ankleY+2+bob); ctx.stroke();
+    ctx.restore();
+  }
   // torso
   ctx.beginPath();
   ctx.moveTo(-210, 60); ctx.lineTo(-190, -170 + bob);
@@ -422,10 +443,10 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   const mouth = opts.amp !== undefined ? clamp(opts.amp * 3.2) : pseudo;
 
   if (listener) {
-    drawCharacter(ctx, listener, VW * 0.8, BASE_Y + 60 + (1 - entry) * 300, 0.95, t + 1.3, 0, scene.mood === "angry" ? "calm" : scene.mood === "sad" ? "sad" : "calm", -1, false);
+    drawCharacter(ctx, listener, VW * 0.79, 1290 + (1 - entry) * 220, 0.72, t + 1.3, 0, scene.mood === "angry" ? "calm" : scene.mood === "sad" ? "sad" : "calm", -1, false);
   }
   if (speaker) {
-    drawCharacter(ctx, speaker, listener ? VW * 0.36 : VW / 2, BASE_Y + (1 - entry) * 500, 1.5, t, mouth, scene.mood, 1, talking);
+    drawCharacter(ctx, speaker, listener ? VW * 0.36 : VW / 2, 1225 + (1 - entry) * 420, 1.0, t, mouth, scene.mood, 1, talking);
   }
   ctx.restore();
 
