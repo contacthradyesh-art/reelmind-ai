@@ -225,10 +225,16 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   const pose = ch.defaultPose ?? "idle";
   const stride = pose === "running" ? 1.45 : pose === "walking" ? 0.72 : pose === "dancing" ? 1.05 : 0;
   const jump = pose === "jumping" ? Math.abs(Math.sin(t * 3.2)) * 72 : 0;
-  const bob = Math.sin(t * 2.2) * 5 + (talking ? Math.abs(Math.sin(t * 9)) * 4 : 0) - jump;
+  const locomotion = pose === "walking" || pose === "running" || pose === "dancing";
+  const motionRate = pose === "running" ? 10 : pose === "dancing" ? 4.2 : 5.2;
+  const motionStrength = pose === "running" ? 1.45 : pose === "dancing" ? 1.05 : pose === "walking" ? 0.72 : 0;
+  const cycle = Math.sin(t * motionRate);
+  const bob = Math.sin(t * 2.2) * 5 + (talking ? Math.abs(Math.sin(t * 9)) * 4 : 0) - jump
+    + (locomotion ? Math.abs(cycle) * (pose === "running" ? 13 : pose === "dancing" ? 9 : 5) : 0);
+  const torsoSway = pose === "dancing" ? Math.sin(t * 4.2) * 0.055 : locomotion ? cycle * 0.018 : talking ? Math.sin(t * 3.4) * 0.012 : 0;
   ctx.save();
   ctx.translate(x, y); ctx.scale(scale * face, scale);
-  ctx.rotate(Math.sin(t * 1.3) * 0.015 + (talking ? Math.sin(t * 4) * 0.02 : 0));
+  ctx.rotate(Math.sin(t * 1.3) * 0.015 + torsoSway + (talking ? Math.sin(t * 4) * 0.02 : 0));
 
   // Premium image-based character mode: transparent character artwork replaces the vector rig.
   // Mood-specific artwork can be supplied for consistent expression changes across scenes.
@@ -236,16 +242,122 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   if (premiumArt) {
     const image = getCharacterArt(premiumArt);
     if (image) {
+       // Subtle photo-sprite motion: gentle breathing and head/shoulder sway.
+       // This keeps uploaded artwork natural without distorting facial identity.
+       const breath = Math.sin(t * 2.1) * 2.2;
+       const sway = Math.sin(t * 0.85) * 0.006 + (talking ? Math.sin(t * 3.1) * 0.004 : 0);
+       const headNod = Math.sin(t * (talking ? 2.8 : 1.15)) * (talking ? 1.7 : 0.8);
+       ctx.save();
+       ctx.translate(Math.sin(t * 1.7) * 1.8, breath + headNod);
+       ctx.rotate(sway);
       ctx.drawImage(image, -260, -710, 520, 790);
-      // Audio-envelope mouth overlay keeps uploaded/generated artwork responsive to dialogue audio.
-      if (talking && mouth > 0.08) {
-        const opening = clamp(mouth) * 34;
+      // Natural periodic blink overlay for uploaded portrait artwork.
+      // A short eyelid stroke is drawn over the eye line; the source image stays unchanged.
+      const blinkPhase = ((t + 0.37) % 4.15);
+      const blink = blinkPhase < 0.16 ? Math.sin((blinkPhase / 0.16) * Math.PI) : 0;
+      if (blink > 0.02) {
         ctx.save();
-        ctx.fillStyle = "#421626";
-        ctx.beginPath(); ctx.ellipse(0,-318,18+opening*.32,4+opening,0,0,Math.PI*2); ctx.fill();
-        if (mouth > .42) { ctx.fillStyle="#ee8297"; ctx.beginPath(); ctx.ellipse(0,-318+opening*.35,10,opening*.28,0,0,Math.PI*2); ctx.fill(); }
+        ctx.globalAlpha = blink * 0.92;
+        ctx.strokeStyle = "#3b2825";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        for (const eyeX of [-57, 57]) {
+          ctx.beginPath();
+          ctx.moveTo(eyeX - 21, -493);
+          ctx.quadraticCurveTo(eyeX, -480, eyeX + 21, -493);
+          ctx.stroke();
+        }
         ctx.restore();
       }
+      // Subtle gaze and expression overlays for portrait artwork.
+      // Coordinates are approximate defaults; uploaded portraits with different framing may need calibration.
+      const gazeX = Math.sin(t * 0.72) * 3.2;
+      const gazeY = Math.sin(t * 0.48 + 0.8) * 1.8;
+      if (mood !== "surprised") {
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = "#241a18";
+        for (const eyeX of [-57, 57]) {
+          ctx.beginPath();
+          ctx.arc(eyeX + gazeX, -493 + gazeY, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (mood === "angry" || mood === "sad" || mood === "happy" || mood === "surprised") {
+        ctx.save();
+        ctx.globalAlpha = 0.58;
+        ctx.strokeStyle = "#3b2825";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        for (const eyeX of [-57, 57]) {
+          ctx.beginPath();
+          if (mood === "angry") {
+            ctx.moveTo(eyeX - 22, -510);
+            ctx.lineTo(eyeX + 20, -500);
+          } else if (mood === "sad") {
+            ctx.moveTo(eyeX - 20, -504);
+            ctx.quadraticCurveTo(eyeX, -512, eyeX + 20, -504);
+          } else if (mood === "happy") {
+            ctx.moveTo(eyeX - 20, -500);
+            ctx.quadraticCurveTo(eyeX, -510, eyeX + 20, -500);
+          } else {
+            ctx.moveTo(eyeX - 19, -510);
+            ctx.quadraticCurveTo(eyeX, -516, eyeX + 19, -510);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // Audio-reactive mouth overlay for uploaded/generated character artwork.
+      // This is envelope-driven visual lip motion, not phoneme/viseme-accurate lip sync.
+      if (talking) {
+        const energy = clamp((mouth - 0.035) * 3.2);
+        const syllablePulse = 0.72 + 0.28 * Math.abs(Math.sin(t * 10.5));
+        const opening = energy * syllablePulse * 30;
+        const rounded = Math.sin(t * 4.1) > 0.35;
+        const emotionScale = mood === "surprised" ? 1.18 : mood === "angry" ? 0.9 : mood === "happy" ? 1.08 : 1;
+        const mouthWidth = (17 + energy * (rounded ? 3 : 13)) * emotionScale;
+        const mouthHeight = (2.5 + opening) * (mood === "surprised" ? 1.22 : mood === "sad" ? 0.88 : 1);
+        ctx.save();
+        ctx.translate(0, -318);
+        // Soft lower-lip shadow gives the mouth a little depth.
+        ctx.fillStyle = "rgba(48,18,28,.34)";
+        ctx.beginPath(); ctx.ellipse(0, 3 + mouthHeight * .42, mouthWidth + 4, 3 + mouthHeight * .25, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#421626";
+        ctx.beginPath(); ctx.ellipse(0, 0, mouthWidth, Math.max(1.5, mouthHeight), 0, 0, Math.PI * 2); ctx.fill();
+        if (energy > 0.38) {
+          ctx.fillStyle = "#fff0e9";
+          ctx.beginPath(); ctx.ellipse(0, -mouthHeight * .42, mouthWidth * .62, Math.max(1, mouthHeight * .2), 0, Math.PI, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#df718b";
+          ctx.beginPath(); ctx.ellipse(0, mouthHeight * .48, mouthWidth * .48, Math.max(1, mouthHeight * .2), 0, 0, Math.PI); ctx.fill();
+        }
+        ctx.restore();
+      } else if (mood !== "calm") {
+        // A restrained expression cue when the portrait is not speaking.
+        ctx.save();
+        ctx.translate(0, -318);
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = "#421626";
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        if (mood === "happy") {
+          ctx.moveTo(-15, 0);
+          ctx.quadraticCurveTo(0, 9, 15, 0);
+        } else if (mood === "sad") {
+          ctx.moveTo(-15, 4);
+          ctx.quadraticCurveTo(0, -4, 15, 4);
+        } else if (mood === "angry") {
+          ctx.moveTo(-15, 3);
+          ctx.lineTo(15, 3);
+        } else {
+          ctx.ellipse(0, 1, 7, 10, 0, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+       ctx.restore();
       ctx.restore();
       return;
     }
@@ -262,12 +374,17 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
     for (const sx of [-1, 1]) {
       ctx.save();
       ctx.lineCap = "round"; ctx.lineJoin = "round";
+      const armSwing = locomotion ? cycle * (pose === "running" ? 76 : pose === "dancing" ? 48 : 34) * -sx : talking ? Math.sin(t * 4.6 + sx) * 12 : 0;
+      const handX = sx * 190 + armSwing * 0.55;
+      const handY = 4 + bob + (pose === "dancing" ? Math.abs(Math.sin(t * 4.2 + sx)) * -30 : 0);
+      const elbowX = sx * 218 + armSwing * 0.3;
+      const elbowY = -92 + bob + (pose === "running" ? -Math.abs(cycle) * 22 : 0);
       ctx.strokeStyle = shade(L.skin, -24); ctx.lineWidth = 48;
-      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.bezierCurveTo(sx * (205 + Math.sin(t * 5 * (stride || .25) + sx) * 22), -150 + bob, sx * 218, -55 + bob, sx * 190, 4 + bob); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.quadraticCurveTo(elbowX, elbowY, handX, handY); ctx.stroke();
       ctx.strokeStyle = L.skin; ctx.lineWidth = 37;
-      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.bezierCurveTo(sx * 205, -150 + bob, sx * 218, -55, sx * 190, 4); ctx.stroke();
-      ctx.fillStyle = surface(ctx, shade(L.skin, 20), shade(L.skin, -22), sx * 170, -170 + bob, sx * 190, 18);
-      ctx.beginPath(); ctx.ellipse(sx * 190, 15, 24, 31, sx * .12, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.quadraticCurveTo(elbowX, elbowY, handX, handY); ctx.stroke();
+      ctx.fillStyle = surface(ctx, shade(L.skin, 20), shade(L.skin, -22), handX - 20, handY - 16, handX + 20, handY + 18);
+      ctx.beginPath(); ctx.ellipse(handX, handY + 11, 24, 31, sx * .12, 0, 7); ctx.fill();
       ctx.strokeStyle = shade(L.skin, -35); ctx.lineWidth = 3;
       for (let finger = 0; finger < 3; finger++) {
         ctx.beginPath(); ctx.moveTo(sx * (178 + finger * 8), 22); ctx.quadraticCurveTo(sx * (174 + finger * 9), 37, sx * (181 + finger * 8), 42); ctx.stroke();
@@ -294,7 +411,7 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   else if (ch.defaultPose === "shocked") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; for(const sx of [-1,1]) { ctx.beginPath(); ctx.moveTo(sx*145,-180+bob); ctx.lineTo(sx*205,-360+bob); ctx.stroke(); } }
   else if (pose === "waving") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-190+bob); ctx.quadraticCurveTo(220,-300+bob,205+Math.sin(t*8)*22,-425+bob); ctx.stroke(); ctx.fillStyle=L.skin; ctx.beginPath(); ctx.ellipse(205+Math.sin(t*8)*22,-438+bob,25,31,-.2,0,7); ctx.fill(); }
   // Procedural 2D bone rig: articulated legs, knees and feet animate from the selected motion profile.
-  const legSwing = Math.sin(t * (pose === "running" ? 10 : 5.2)) * (stride ? 48 * stride : 0);
+  const legSwing = Math.sin(t * motionRate) * (motionStrength ? 48 * motionStrength : 0);
   for (const sx of [-1, 1]) {
     const hipX = sx * 72, kneeX = sx * (pose === "sitting" ? 128 : 76) + legSwing * (sx > 0 ? 1 : -1) * .55;
     const kneeY = pose === "sitting" ? 170 : 190 + Math.abs(legSwing) * .12;
