@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
 import { buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
-import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, starterCharacters, starterScenes, uid, type Character, type Project, type Scene } from "../../lib/shorts/types";
+import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Project, type Scene } from "../../lib/shorts/types";
 
 const KEY = "reelmind-shorts-v1";
 type AudioKit = { ctx: AudioContext; analyser: AnalyserNode; dest: MediaStreamAudioDestinationNode };
@@ -289,7 +289,12 @@ export default function ShortsStudioPage() {
   const dupScene = () => { const s = { ...active, id: uid("s"), title: `${active.title} copy` }; setProject((p) => { const i = p.scenes.findIndex((x) => x.id === active.id); const n = [...p.scenes]; n.splice(i + 1, 0, s); return { ...p, scenes: n }; }); setActiveId(s.id); };
   const delScene = () => { if (project.scenes.length < 2) return; const rest = project.scenes.filter((s) => s.id !== active.id); setProject((p) => ({ ...p, scenes: rest })); setActiveId(rest[0].id); };
   const moveScene = (d: -1 | 1) => setProject((p) => { const i = p.scenes.findIndex((s) => s.id === active.id), j = i + d; if (j < 0 || j >= p.scenes.length) return p; const n = [...p.scenes]; [n[i], n[j]] = [n[j], n[i]]; return { ...p, scenes: n }; });
-  const addChar = () => { if (project.characters.length >= 6) return; setProject((p) => ({ ...p, characters: [...p.characters, { id: uid("c"), name: `Hero ${p.characters.length + 1}`, look: { ...starterCharacters[0].look, accent: "#06b6d4", outfit: "#0e7490" } }] })); };
+  const addChar = (preset?: typeof characterPresets[number]) => {
+    if (projectRef.current.characters.length >= 24) { setStatus("Ek project mein maximum 24 characters add kar sakte ho."); return; }
+    const next: Character = preset ? { id: uid("c"), name: preset.name, kind: preset.kind, look: { ...preset.look } } : { id: uid("c"), name: `Custom Character ${projectRef.current.characters.length + 1}`, kind: "custom", look: { ...starterCharacters[0].look, accent: "#06b6d4", outfit: "#0e7490" } };
+    setProject((p) => ({ ...p, characters: [...p.characters, next] }));
+    setStatus(`${next.name} character add ho gaya.`);
+  };
 
   const attachAudio = async (file: File) => {
     try {
@@ -385,9 +390,21 @@ export default function ShortsStudioPage() {
           )}
 
           {tab === "characters" && (
-            <div className="space-y-4">
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-fuchsia-400/20 bg-fuchsia-500/[.06] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-bold">Character Library</p><p className="mt-1 text-xs text-zinc-400">20+ ready-made 2D cartoon characters · Students, family, professions, fantasy aur animals.</p></div><span className="rounded-full bg-white/10 px-3 py-1 text-xs">{project.characters.length}/24 added</span></div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                  {characterPresets.map((preset) => <button key={preset.name} onClick={() => addChar(preset)} disabled={project.characters.length >= 24} className="group rounded-xl border border-white/10 bg-black/20 p-3 text-left transition hover:border-fuchsia-400/60 hover:bg-fuchsia-500/10 disabled:opacity-40">
+                    <div className="mb-2 flex h-12 items-center justify-center rounded-lg bg-gradient-to-br from-white/10 to-white/[.02]"><span className="text-2xl">{({student:"🎒",teacher:"📚",doctor:"🩺",police:"👮",farmer:"🌾",grandfather:"👴",grandmother:"👵",business:"💼",artist:"🎨",athlete:"🏅",chef:"👨‍🍳",astronaut:"🚀",royal:"👑",hero:"🦸",villain:"🦹",robot:"🤖",cat:"🐱",dog:"🐶",fairy:"🧚",custom:"✨"} as Record<string,string>)[preset.kind]}</span></div>
+                    <span className="block text-xs font-bold">{preset.name}</span><span className="mt-1 block text-[10px] text-zinc-500">{preset.category}</span><span className="mt-2 block text-[10px] font-bold text-fuchsia-300">＋ Add character</span>
+                  </button>)}
+                </div>
+                <button onClick={() => addChar()} disabled={project.characters.length >= 24} className="mt-3 rounded-xl border border-dashed border-white/25 px-4 py-2 text-xs font-bold text-fuchsia-300 disabled:opacity-40">＋ Create custom character</button>
+              </div>
+              <div className="flex items-center justify-between"><p className="text-sm font-bold">Your Characters · Edit Appearance</p><span className="text-xs text-zinc-500">Name, skin, hair, outfit, accessories</span></div>
               {project.characters.map((c) => (
                 <div key={c.id} className="rounded-2xl border border-white/10 bg-white/[.03] p-4">
+                  <div className="mb-3 flex items-center justify-between"><span className="rounded-full bg-fuchsia-500/15 px-3 py-1 text-[10px] font-bold uppercase text-fuchsia-200">{c.kind ?? "custom"} · 2D cartoon</span><button onClick={() => setProject(p => ({ ...p, characters: p.characters.length > 1 ? p.characters.filter(x => x.id !== c.id) : p.characters }))} className="text-xs text-red-300">Remove</button></div>
                   <div className="grid gap-3 md:grid-cols-3">
                     <label className="block"><span className="label">NAME</span><input className="field" value={c.name} onChange={(e) => patchChar(c.id, { name: e.target.value.slice(0, 16) })} /></label>
                     <Select label="HAIR STYLE" value={c.look.hairStyle} options={HAIR_STYLES} onChange={(v) => patchLook(c, { hairStyle: v })} />
@@ -400,7 +417,7 @@ export default function ShortsStudioPage() {
                   </div>
                 </div>
               ))}
-              {project.characters.length < 6 && <button onClick={addChar} className="rounded-xl border border-dashed border-white/25 px-5 py-3 text-sm font-bold text-fuchsia-300">+ Naya character</button>}
+              <p className="text-xs text-zinc-500">Character limit: 24 per project. Scene speaker/listener dropdowns automatically include every added character.</p>
             </div>
           )}
 
