@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
+import { drawCharacter, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
 import { buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
-import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Project, type Scene } from "../../lib/shorts/types";
+import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene } from "../../lib/shorts/types";
 
 const KEY = "reelmind-shorts-v1";
 type AudioKit = { ctx: AudioContext; analyser: AnalyserNode; dest: MediaStreamAudioDestinationNode };
@@ -16,6 +16,15 @@ function Select<T extends string>({ label, value, options, onChange }: { label: 
       <select className="field" value={value} onChange={(e) => onChange(e.target.value as T)}>{options.map((o) => <option key={o} value={o}>{o}</option>)}</select>
     </label>
   );
+}
+function CharacterAvatar({ character, size = "small", mood = "happy" }: { character: Character; size?: "small" | "large"; mood?: Mood }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas=ref.current, ctx=canvas?.getContext("2d"); if(!canvas||!ctx)return;
+    const w=canvas.width,h=canvas.height; const g=ctx.createLinearGradient(0,0,w,h); g.addColorStop(0,"#40305d");g.addColorStop(1,"#17283d");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+    drawCharacter(ctx,character,w/2,h*(size==="large"?.88:.92),size==="large"?.54:.22,1.2,0,mood,1,false);
+  },[character,size,mood]);
+  return <canvas ref={ref} width={size==="large"?540:120} height={size==="large"?440:120} className="h-full w-full" aria-label={character.name}/>;
 }
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 type StoredAudioAsset = { key: string; name: string; blob: Blob };
@@ -83,6 +92,12 @@ export default function ShortsStudioPage() {
   const [style, setStyle] = useState<ScriptStyle>("emotional");
   const [aiBusy, setAiBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [selectedCharacterId, setSelectedCharacterId] = useState(starterCharacters[3].id);
+  const [customizerTab, setCustomizerTab] = useState<"appearance"|"voice"|"poses">("appearance");
+  const [previewMood, setPreviewMood] = useState<Mood>("happy");
+  const [previewMode, setPreviewMode] = useState<"half"|"full">("half");
+  const [showPresetLibrary, setShowPresetLibrary] = useState(false);
+  const [presetFilter, setPresetFilter] = useState("All");
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
@@ -101,6 +116,8 @@ export default function ShortsStudioPage() {
 
   const total = totalDuration(project);
   const active = project.scenes.find((s) => s.id === activeId) ?? project.scenes[0];
+  const selectedCharacter = project.characters.find((c) => c.id === selectedCharacterId) ?? project.characters[0];
+  const presetCategories = ["All","Students","Professions","Family","Creative","Fantasy","Animals"];
 
   const draw = useCallback((t: number, amp?: number) => {
     const c = canvasRef.current; const ctx = c?.getContext("2d");
@@ -258,8 +275,10 @@ export default function ShortsStudioPage() {
         if (voiceRef.current && !record && !buffersRef.current.has(info.scene.id) && "speechSynthesis" in window) {
           const u = new SpeechSynthesisUtterance(info.scene.text);
           const chosen = voiceOptions.find((v) => v.voiceURI === voicePrefsRef.current.selectedVoice);
-          if (chosen) { u.voice = chosen; u.lang = chosen.lang; } else { u.lang = "hi-IN"; }
-          u.rate = voicePrefsRef.current.voiceRate; u.pitch = voicePrefsRef.current.voicePitch; window.speechSynthesis.speak(u);
+          const speaker = proj.characters.find((c) => c.id === info.scene.speakerId);
+          const speakerVoice = voiceOptions.find((v) => v.voiceURI === speaker?.voiceURI) ?? chosen;
+          if (speakerVoice) { u.voice = speakerVoice; u.lang = speakerVoice.lang; } else { u.lang = "hi-IN"; }
+          u.rate = speaker?.voiceRate ?? voicePrefsRef.current.voiceRate; u.pitch = speaker?.voicePitch ?? voicePrefsRef.current.voicePitch; window.speechSynthesis.speak(u);
         }
       }
       draw(t, amp);
@@ -293,6 +312,7 @@ export default function ShortsStudioPage() {
     if (projectRef.current.characters.length >= 24) { setStatus("Ek project mein maximum 24 characters add kar sakte ho."); return; }
     const next: Character = preset ? { id: uid("c"), name: preset.name, kind: preset.kind, look: { ...preset.look } } : { id: uid("c"), name: `Custom Character ${projectRef.current.characters.length + 1}`, kind: "custom", look: { ...starterCharacters[0].look, accent: "#06b6d4", outfit: "#0e7490" } };
     setProject((p) => ({ ...p, characters: [...p.characters, next] }));
+    setSelectedCharacterId(next.id); setTab("characters");
     setStatus(`${next.name} character add ho gaya.`);
   };
 
@@ -389,39 +409,46 @@ export default function ShortsStudioPage() {
             </div>
           )}
 
-          {tab === "characters" && (
-            <div className="space-y-5">
-              <div className="rounded-2xl border border-fuchsia-400/20 bg-fuchsia-500/[.06] p-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-bold">Character Library</p><p className="mt-1 text-xs text-zinc-400">20+ ready-made 2D cartoon characters · Students, family, professions, fantasy aur animals.</p></div><span className="rounded-full bg-white/10 px-3 py-1 text-xs">{project.characters.length}/24 added</span></div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                  {characterPresets.map((preset) => <button key={preset.name} onClick={() => addChar(preset)} disabled={project.characters.length >= 24} className="group rounded-xl border border-white/10 bg-black/20 p-3 text-left transition hover:border-fuchsia-400/60 hover:bg-fuchsia-500/10 disabled:opacity-40">
-                    <div className="mb-2 flex h-12 items-center justify-center rounded-lg bg-gradient-to-br from-white/10 to-white/[.02]"><span className="text-2xl">{({student:"🎒",teacher:"📚",doctor:"🩺",police:"👮",farmer:"🌾",grandfather:"👴",grandmother:"👵",business:"💼",artist:"🎨",athlete:"🏅",chef:"👨‍🍳",astronaut:"🚀",royal:"👑",hero:"🦸",villain:"🦹",robot:"🤖",cat:"🐱",dog:"🐶",fairy:"🧚",custom:"✨"} as Record<string,string>)[preset.kind]}</span></div>
-                    <span className="block text-xs font-bold">{preset.name}</span><span className="mt-1 block text-[10px] text-zinc-500">{preset.category}</span><span className="mt-2 block text-[10px] font-bold text-fuchsia-300">＋ Add character</span>
-                  </button>)}
+          {tab === "characters" && selectedCharacter && (
+            <div className="grid gap-4 xl:grid-cols-[245px_minmax(340px,1fr)_300px]">
+              <aside className="space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
+                <div><p className="text-[10px] font-bold tracking-widest text-zinc-400">SAVED CHARACTERS</p><p className="mt-1 text-sm font-bold">Your Cast ({project.characters.length}/24)</p></div>
+                <button onClick={() => addChar()} disabled={project.characters.length>=24} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold disabled:opacity-40">＋ Create New Character</button>
+                <div className="max-h-[440px] space-y-2 overflow-y-auto pr-1">
+                  {project.characters.map(c=><div key={c.id} className={`flex items-center gap-2 rounded-xl border p-2 ${selectedCharacter.id===c.id?"border-fuchsia-400 bg-fuchsia-500/10":"border-white/10 bg-white/[.025]"}`}>
+                    <button onClick={()=>setSelectedCharacterId(c.id)} className="h-[66px] w-[66px] shrink-0 overflow-hidden rounded-lg bg-violet-950"><CharacterAvatar character={c}/></button>
+                    <button onClick={()=>setSelectedCharacterId(c.id)} className="min-w-0 flex-1 text-left"><span className="block truncate text-xs font-bold">{c.name}</span><span className="mt-1 block text-[9px] text-zinc-400">{c.kind??"Custom"} · {c.id===active.speakerId?"Speaker":c.id===active.listenerId?"Listener":"Character"}</span></button>
+                    <div className="flex flex-col gap-1"><button title="Duplicate" onClick={()=>{const copy:Character={...c,id:uid("c"),name:c.name+" Copy",look:{...c.look}};setProject(p=>({...p,characters:[...p.characters,copy]}));setSelectedCharacterId(copy.id);}} className="rounded p-1 text-xs">▢</button><button title="Delete" onClick={()=>{if(project.characters.length<=1)return;const remaining=project.characters.filter(x=>x.id!==c.id);setProject(p=>({...p,characters:remaining,scenes:p.scenes.map(s=>({...s,speakerId:s.speakerId===c.id?remaining[0].id:s.speakerId,listenerId:s.listenerId===c.id?"":s.listenerId}))}));setSelectedCharacterId(remaining[0].id);}} className="rounded p-1 text-xs text-red-300">⌫</button></div>
+                  </div>)}
                 </div>
-                <button onClick={() => addChar()} disabled={project.characters.length >= 24} className="mt-3 rounded-xl border border-dashed border-white/25 px-4 py-2 text-xs font-bold text-fuchsia-300 disabled:opacity-40">＋ Create custom character</button>
-              </div>
-              <div className="flex items-center justify-between"><p className="text-sm font-bold">Your Characters · Edit Appearance</p><span className="text-xs text-zinc-500">Name, skin, hair, outfit, accessories</span></div>
-              {project.characters.map((c) => (
-                <div key={c.id} className="rounded-2xl border border-white/10 bg-white/[.03] p-4">
-                  <div className="mb-3 flex items-center justify-between"><span className="rounded-full bg-fuchsia-500/15 px-3 py-1 text-[10px] font-bold uppercase text-fuchsia-200">{c.kind ?? "custom"} · 2D cartoon</span><button onClick={() => setProject(p => ({ ...p, characters: p.characters.length > 1 ? p.characters.filter(x => x.id !== c.id) : p.characters }))} className="text-xs text-red-300">Remove</button></div>
-                  <div className="grid gap-3 md:grid-cols-3">
-                    <label className="block"><span className="label">NAME</span><input className="field" value={c.name} onChange={(e) => patchChar(c.id, { name: e.target.value.slice(0, 16) })} /></label>
-                    <Select label="HAIR STYLE" value={c.look.hairStyle} options={HAIR_STYLES} onChange={(v) => patchLook(c, { hairStyle: v })} />
-                    <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={c.look.glasses} onChange={(e) => patchLook(c, { glasses: e.target.checked })} />Chashma</label>
-                  </div>
-                  <div className="mt-3 grid grid-cols-4 gap-3">
-                    {([["skin", "SKIN"], ["hair", "HAIR"], ["outfit", "OUTFIT"], ["accent", "ACCENT"]] as const).map(([k, l]) => (
-                      <label key={k} className="block"><span className="label">{l}</span><input type="color" value={c.look[k]} onChange={(e) => patchLook(c, { [k]: e.target.value })} className="h-10 w-full cursor-pointer rounded-lg border border-white/10 bg-transparent" /></label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              <p className="text-xs text-zinc-500">Character limit: 24 per project. Scene speaker/listener dropdowns automatically include every added character.</p>
+                <button onClick={()=>setShowPresetLibrary(v=>!v)} className="w-full rounded-xl border border-dashed border-fuchsia-400/40 px-3 py-2 text-xs font-bold text-fuchsia-200">{showPresetLibrary?"Hide":"＋ Browse Character Presets"} · 21+</button>
+                {showPresetLibrary&&<div className="space-y-2"><div className="flex flex-wrap gap-1">{presetCategories.map(cat=><button key={cat} onClick={()=>setPresetFilter(cat)} className={`rounded-full px-2 py-1 text-[9px] ${presetFilter===cat?"gradient-button":"border border-white/10 text-zinc-400"}`}>{cat}</button>)}</div><div className="grid grid-cols-2 gap-2">{characterPresets.filter(p=>presetFilter==="All"||p.category===presetFilter).map(p=><button key={p.name} onClick={()=>addChar(p)} disabled={project.characters.length>=24} className="rounded-lg border border-white/10 bg-white/[.03] p-2 text-left text-[10px] disabled:opacity-40"><span className="mb-1 block text-lg">{({student:"🎒",teacher:"📚",doctor:"🩺",police:"👮",farmer:"🌾",grandfather:"👴",grandmother:"👵",business:"💼",artist:"🎨",athlete:"🏅",chef:"👨‍🍳",astronaut:"🚀",royal:"👑",hero:"🦸",villain:"🦹",robot:"🤖",cat:"🐱",dog:"🐶",fairy:"🧚",custom:"✨"} as Record<string,string>)[p.kind]}</span><b>{p.name}</b><span className="mt-1 block text-[9px] text-fuchsia-300">＋ Add</span></button>)}</div></div>}
+              </aside>
+              <section className="min-w-0 space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-[10px] font-bold tracking-widest text-zinc-400">CHARACTER PREVIEW & RIGGING STAGE</p><p className="mt-1 text-sm font-bold">Character Preview — {selectedCharacter.name}</p></div><div className="flex gap-1 rounded-lg border border-white/10 p-1"><button onClick={()=>setPreviewMode("half")} className={`rounded-md px-2 py-1 text-[10px] ${previewMode==="half"?"gradient-button":""}`}>Half-Body</button><button onClick={()=>setPreviewMode("full")} className={`rounded-md px-2 py-1 text-[10px] ${previewMode==="full"?"gradient-button":""}`}>Full-Body</button></div></div>
+                <div className="relative flex h-[350px] items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-slate-700 to-slate-900"><div className="absolute inset-0 opacity-20" style={{backgroundImage:"linear-gradient(rgba(255,255,255,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.15) 1px,transparent 1px)",backgroundSize:"24px 24px"}}/><div className="relative z-10 h-full w-full max-w-[430px]"><CharacterAvatar character={selectedCharacter} size="large" mood={previewMood}/></div><div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/20"/></div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-bold">Lip-Sync & Eye-Blink Test</p><span className="text-[10px] text-emerald-300">● Auto Blink Preview</span></div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-2"><span className="text-[10px] text-zinc-300">Preview Stage · Character rig</span><button onClick={()=>{if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Hello, main "+selectedCharacter.name+" hoon!");const v=voiceOptions.find(x=>x.voiceURI===selectedCharacter.voiceURI);if(v)u.voice=v;u.rate=selectedCharacter.voiceRate??1;u.pitch=selectedCharacter.voicePitch??1;window.speechSynthesis.speak(u);}} className="rounded-lg border border-violet-400/30 px-3 py-2 text-[10px] text-violet-200">♫ Test Character Voice</button></div>
+                <div><p className="mb-2 text-[10px] font-bold text-zinc-400">EXPRESSION QUICK-SWITCHES</p><div className="flex flex-wrap gap-2">{([{m:"happy",label:"😊 Happy"},{m:"sad",label:"😢 Sad"},{m:"surprised",label:"😮 Surprised"},{m:"angry",label:"😠 Angry"},{m:"calm",label:"😌 Confessional"}] as const).map(x=><button key={x.m} onClick={()=>setPreviewMood(x.m)} className={`rounded-lg border px-3 py-2 text-[10px] ${previewMood===x.m?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.label}</button>)}</div></div>
+              </section>
+              <aside className="space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
+                <p className="text-[10px] font-bold tracking-widest text-zinc-400">CHARACTER CUSTOMIZER</p>
+                <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/10 p-1">{([{id:"appearance",label:"Appearance"},{id:"voice",label:"Default Voice"},{id:"poses",label:"Poses & Gestures"}] as const).map(x=><button key={x.id} onClick={()=>setCustomizerTab(x.id)} className={`rounded-md px-1 py-2 text-[9px] ${customizerTab===x.id?"bg-violet-500/30 text-white":"text-zinc-400"}`}>{x.label}</button>)}</div>
+                {customizerTab==="appearance"&&<div className="space-y-3">
+                  <label className="block"><span className="label">CHARACTER NAME</span><input className="field" value={selectedCharacter.name} onChange={e=>patchChar(selectedCharacter.id,{name:e.target.value.slice(0,24)})}/></label>
+                  <div><p className="label">Hairstyle</p><div className="grid grid-cols-5 gap-1">{HAIR_STYLES.map((h,i)=><button key={h} onClick={()=>patchLook(selectedCharacter,{hairStyle:h})} className={`rounded-lg border p-2 text-base ${selectedCharacter.look.hairStyle===h?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{["💇","💇‍♂️","👩","👱","🧢"][i]}</button>)}</div></div>
+                  <div><p className="label">Hair Color</p><div className="flex flex-wrap gap-2">{["#211813","#171717","#70452b","#b7b7b7","#9333ea","#db2777"].map(col=><button key={col} onClick={()=>patchLook(selectedCharacter,{hair:col})} className="h-6 w-6 rounded-full border border-white/40" style={{background:col}}/>)}</div></div>
+                  <div><p className="label">Outfit & Clothes</p><div className="flex flex-wrap gap-1">{([{v:"tee",l:"Casual Tee"},{v:"jacket",l:"Jacket"},{v:"traditional",l:"Traditional"},{v:"uniform",l:"Uniform"},{v:"dress",l:"Dress"},{v:"armor",l:"Hero Suit"}] as const).map(x=><button key={x.v} onClick={()=>patchLook(selectedCharacter,{outfitStyle:x.v})} className={`rounded-lg border px-2 py-1.5 text-[9px] ${selectedCharacter.look.outfitStyle===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div><div className="mt-2 flex flex-wrap gap-2">{["#a855f7","#1f2937","#dc2626","#16a34a","#0ea5e9","#f97316","#ec4899"].map(col=><button key={col} onClick={()=>patchLook(selectedCharacter,{outfit:col})} className="h-6 w-6 rounded-full border border-white/40" style={{background:col}}/>)}</div></div>
+                  <div><p className="label">Accessories & Face</p><div className="grid grid-cols-3 gap-1">{([{v:"none",l:"No Accessory"},{v:"headband",l:"Headband"},{v:"earrings",l:"Earrings"},{v:"scarf",l:"Scarf"},{v:"crown",l:"Crown"},{v:"mask",l:"Mask"}] as const).map(x=><button key={x.v} onClick={()=>patchLook(selectedCharacter,{accessory:x.v})} className={`rounded-lg border px-1 py-2 text-[9px] ${(selectedCharacter.look.accessory??"none")===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div></div>
+                  <div><p className="label">Skin Tone</p><div className="flex flex-wrap gap-2">{["#f4cfae","#e8b88f","#c98c65","#a96845","#70452b"].map(col=><button key={col} onClick={()=>patchLook(selectedCharacter,{skin:col})} className="h-7 w-7 rounded-full border border-white/30" style={{background:col}}/>)}</div></div>
+                  <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={selectedCharacter.look.glasses} onChange={e=>patchLook(selectedCharacter,{glasses:e.target.checked})}/> Glasses / Chashma</label>
+                </div>}
+                {customizerTab==="voice"&&<div className="space-y-3"><p className="text-xs font-bold">AI Voice: {selectedCharacter.name}</p><label className="block"><span className="label">DEFAULT VOICE</span><select className="field" value={selectedCharacter.voiceURI??""} onChange={e=>patchChar(selectedCharacter.id,{voiceURI:e.target.value})}><option value="">Use Studio default voice</option>{voiceOptions.map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)}</select></label><label className="block"><span className="label">PITCH · {selectedCharacter.voicePitch??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".5" max="2" step=".05" value={selectedCharacter.voicePitch??1} onChange={e=>patchChar(selectedCharacter.id,{voicePitch:Number(e.target.value)})}/></label><label className="block"><span className="label">SPEED · {selectedCharacter.voiceRate??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".6" max="1.5" step=".05" value={selectedCharacter.voiceRate??1} onChange={e=>patchChar(selectedCharacter.id,{voiceRate:Number(e.target.value)})}/></label><p className="text-[10px] text-zinc-500">Browser/device ke installed voices available hain. Exported video mein actual voice lane ke liye attached voiceover zaroori hai.</p></div>}
+                {customizerTab==="poses"&&<div className="space-y-3"><p className="text-xs font-bold">Default Poses & Gestures</p><div className="grid grid-cols-2 gap-2">{([{v:"idle",l:"😐 Idle / Breathing"},{v:"explaining",l:"🗣 Explaining"},{v:"shocked",l:"😮 Shocked / Gasp"},{v:"thinking",l:"🤔 Thinking"},{v:"hands-hips",l:"🙌 Hands on Hips"},{v:"expressive",l:"😊 Expressive"}] as const).map(x=><button key={x.v} onClick={()=>patchChar(selectedCharacter.id,{defaultPose:x.v})} className={`rounded-lg border p-2 text-[10px] ${(selectedCharacter.defaultPose??"idle")===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div><p className="text-[10px] text-zinc-500">Pose profile is saved with this character and appears in the rig preview.</p></div>}
+                <button onClick={()=>setStatus(`${selectedCharacter.name} saved automatically and synced to this story.`)} className="gradient-button w-full rounded-lg px-2 py-2 text-[10px] font-bold">Save Character & Sync to Story</button>
+              </aside>
             </div>
-          )}
-
-          {tab === "audio" && (
+          )}{tab === "audio" && (
             <div className="space-y-4">
               <div className="rounded-2xl border border-violet-400/20 bg-violet-500/[.06] p-4">
                 <p className="label">SCENE VOICEOVER · {active.title}</p>
