@@ -23,7 +23,7 @@ function CharacterAvatar({ character, size = "small", mood = "happy", fullBody =
     const canvas=ref.current, ctx=canvas?.getContext("2d"); if(!canvas||!ctx)return;
     const w=canvas.width,h=canvas.height;
     const baseY=size==="large"?(fullBody?365:390):110; const scale=size==="large"?(fullBody?.47:.54):.22;
-    let frame=0, raf=0, start=performance.now();
+    let raf=0, start=performance.now();
     const paint=(now:number)=>{
       const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,"#40305d");g.addColorStop(1,"#17283d");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
       const t=(now-start)/1000;
