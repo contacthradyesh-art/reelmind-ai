@@ -32,6 +32,23 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 type StoredAudioAsset = { key: string; name: string; blob: Blob };
 const AUDIO_DB = "reelmind-shorts-audio-v1";
 const AUDIO_STORE = "assets";
+const VOICE_GROUPS = [
+  { id: "hi", label: "Hindi · हिंदी" },
+  { id: "bho", label: "Bhojpuri · भोजपुरी" },
+  { id: "en-in", label: "Indian English" },
+  { id: "other-in", label: "Other Indian languages" },
+  { id: "international", label: "International voices" },
+] as const;
+type VoiceGroup = "all" | typeof VOICE_GROUPS[number]["id"];
+function voiceMatchesGroup(v: SpeechSynthesisVoice, group: VoiceGroup) {
+  const lang = v.lang.toLowerCase();
+  if (group === "all") return true;
+  if (group === "hi") return lang.startsWith("hi");
+  if (group === "bho") return lang.startsWith("bho") || /bhojpuri/i.test(v.name);
+  if (group === "en-in") return lang === "en-in";
+  if (group === "other-in") return lang.endsWith("-in") && !lang.startsWith("hi") && lang !== "en-in" && !lang.startsWith("bho");
+  return !lang.endsWith("-in") && !lang.startsWith("hi") && !lang.startsWith("bho");
+}
 function openAudioDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(AUDIO_DB, 1);
@@ -78,7 +95,7 @@ export default function ShortsStudioPage() {
   const [quality, setQuality] = useState(0.667);
   const [voicePreview, setVoicePreview] = useState(true);
   const [voiceOptions, setVoiceOptions] = useState<SpeechSynthesisVoice[]>([]);
-  const [voiceLanguageFilter, setVoiceLanguageFilter] = useState<"all"|"hi"|"bho"|"en-in"|"other">("all");
+  const [voiceLanguageFilter, setVoiceLanguageFilter] = useState<VoiceGroup>("all");
   const [selectedVoice, setSelectedVoice] = useState("");
   const [voiceRate, setVoiceRate] = useState(0.95);
   const [voicePitch, setVoicePitch] = useState(1);
@@ -91,7 +108,8 @@ export default function ShortsStudioPage() {
   const [uiT, setUiT] = useState(0);
   const [status, setStatus] = useState("Studio ready hai. Play dabao ya script banao.");
   const [audioNames, setAudioNames] = useState<Record<string, string>>({});
-  const [customVoiceNames, setCustomVoiceNames] = useState<Record<string, string>>({});
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [micMessage, setMicMessage] = useState("");
   const [topic, setTopic] = useState("");
   const [style, setStyle] = useState<ScriptStyle>("emotional");
   const [aiBusy, setAiBusy] = useState(false);
@@ -114,6 +132,9 @@ export default function ShortsStudioPage() {
   const sfxBuffersRef = useRef<Map<string, AudioBuffer>>(new Map());
   const sourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const micRecorderRef = useRef<MediaRecorder | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micChunksRef = useRef<Blob[]>([]);
   const ampRef = useRef(0);
   const playingRef = useRef(false);
   const voiceRef = useRef(voicePreview);
@@ -134,7 +155,7 @@ export default function ShortsStudioPage() {
     const loadVoices = () => {
       const all = window.speechSynthesis.getVoices();
       setVoiceOptions(all);
-      setSelectedVoice((current) => current && all.some((v) => v.voiceURI === current) ? current : (all.find((v) => v.lang.toLowerCase().startsWith("hi")) ?? all.find((v) => v.lang.toLowerCase().startsWith("en-in")) ?? all[0])?.voiceURI ?? "");
+      setSelectedVoice((current) => current && all.some((v) => v.voiceURI === current) ? current : (all.find((v) => v.lang.toLowerCase().startsWith("hi")) ?? all.find((v) => v.lang.toLowerCase() === "en-in") ?? all[0])?.voiceURI ?? "");
     };
     loadVoices();
     window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
@@ -176,15 +197,6 @@ export default function ShortsStudioPage() {
       try {
         const kit = ensureAudio();
         const names: Record<string, string> = {};
-        for (const character of projectRef.current.characters) {
-          const customVoice = await readAudioAsset(`character-voice:${character.id}`);
-          if (customVoice) {
-            const voiceBuffer = await kit.ctx.decodeAudioData(await customVoice.blob.arrayBuffer());
-            if (cancelled) return;
-            buffersRef.current.set(`character:${character.id}`, voiceBuffer);
-            setCustomVoiceNames(current => ({ ...current, [character.id]: customVoice.name }));
-          }
-        }
         for (const scene of projectRef.current.scenes) {
           const stored = await readAudioAsset(`voice:${scene.id}`);
           if (stored) {
@@ -301,7 +313,7 @@ export default function ShortsStudioPage() {
     rafRef.current = requestAnimationFrame(loop);
   };
 
-  useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
+  useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); if (micRecorderRef.current && micRecorderRef.current.state !== "inactive") micRecorderRef.current.stop(); micStreamRef.current?.getTracks().forEach((track) => track.stop()); }, []);
 
   const patchScene = (id: string, patch: Partial<Scene>) => setProject((p) => ({ ...p, scenes: p.scenes.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
   const patchChar = (id: string, patch: Partial<Character>) => setProject((p) => ({ ...p, characters: p.characters.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
@@ -329,14 +341,56 @@ export default function ShortsStudioPage() {
     setStatus(`${next.name} character add ho gaya.`);
   };
 
-  const attachAudio = async (file: File) => {
+  const attachAudioToScene = async (file: File, sceneId: string) => {
     try {
       const kit = ensureAudio(); const buf = await kit.ctx.decodeAudioData(await file.arrayBuffer());
-      buffersRef.current.set(active.id, buf); setAudioNames((n) => ({ ...n, [active.id]: file.name }));
-      await saveAudioAsset(`voice:${active.id}`, file);
-      patchScene(active.id, { duration: Math.ceil((buf.duration + 0.4) * 10) / 10 });
-      setStatus(`Audio lag gaya: ${file.name} (${buf.duration.toFixed(1)}s). Lip-sync audio se chalega.`);
-    } catch { setStatus("Ye audio file decode nahi hui. MP3/WAV/M4A try karo."); }
+      buffersRef.current.set(sceneId, buf); setAudioNames((n) => ({ ...n, [sceneId]: file.name }));
+      await saveAudioAsset(`voice:${sceneId}`, file);
+      patchScene(sceneId, { duration: Math.ceil((buf.duration + 0.4) * 10) / 10 });
+      setStatus(`Voiceover attached: ${file.name} (${buf.duration.toFixed(1)}s). It will be included in preview and export.`);
+    } catch { setStatus("Audio decode nahi hui. MP3, WAV, M4A ya browser-recorded WebM try karo."); }
+  };
+  const attachAudio = (file: File) => attachAudioToScene(file, active.id);
+
+  const startVoiceRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setMicMessage("Is browser mein microphone recording supported nahi hai. Chrome/Edge ka latest version try karo.");
+      return;
+    }
+    try {
+      const sceneId = active.id;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      micStreamRef.current = stream;
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find((m) => MediaRecorder.isTypeSupported(m));
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      micChunksRef.current = [];
+      recorder.ondataavailable = (event) => { if (event.data.size) micChunksRef.current.push(event.data); };
+      recorder.onerror = () => { setMicMessage("Recording mein error aaya. Microphone permission aur device check karo."); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        micStreamRef.current = null;
+        setIsRecordingVoice(false);
+        const type = recorder.mimeType || "audio/webm";
+        const blob = new Blob(micChunksRef.current, { type });
+        micChunksRef.current = [];
+        if (blob.size < 1000) { setMicMessage("Recording bahut chhoti thi. Dialogue dobara record karo."); return; }
+        const ext = type.includes("ogg") ? "ogg" : "webm";
+        const file = new File([blob], `my-voice-${sceneId}.${ext}`, { type });
+        setMicMessage("Recording saved. Preview mein suno; export mein bhi include hogi.");
+        void attachAudioToScene(file, sceneId);
+      };
+      micRecorderRef.current = recorder;
+      recorder.start(250);
+      setIsRecordingVoice(true);
+      setMicMessage("Recording… apna dialogue bolo. Stop dabane par audio scene se attach ho jayegi.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Microphone permission nahi mili.";
+      setMicMessage(message.includes("NotAllowed") ? "Microphone permission blocked hai. Browser address bar se Microphone → Allow karo." : "Microphone start nahi hua. Device aur permission check karo.");
+    }
+  };
+  const stopVoiceRecording = () => {
+    if (micRecorderRef.current && micRecorderRef.current.state !== "inactive") micRecorderRef.current.stop();
+    else { micStreamRef.current?.getTracks().forEach((track) => track.stop()); micStreamRef.current = null; setIsRecordingVoice(false); }
   };
   const removeAudio = () => { buffersRef.current.delete(active.id); void deleteAudioAsset(`voice:${active.id}`); setAudioNames((n) => { const c = { ...n }; delete c[active.id]; return c; }); };
   const attachBgm = async (file: File) => { try { const kit = ensureAudio(); bgmBufferRef.current = await kit.ctx.decodeAudioData(await file.arrayBuffer()); await saveAudioAsset("bgm", file); setBgmName(file.name); setStatus(`Background music added: ${file.name}`); } catch { setStatus("BGM decode nahi hui. MP3/WAV try karo."); } };
@@ -373,7 +427,7 @@ export default function ShortsStudioPage() {
           <div className="mt-1 flex justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><span>{fmt(total)}</span></div>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button disabled={exporting} onClick={() => (playing ? stopPlayback() : startPlayback(tRef.current >= total - 0.05 ? 0 : tRef.current, false))} className="gradient-button rounded-xl py-3 text-sm font-bold disabled:opacity-50">{playing && !exporting ? "⏸ Pause" : "▶ Play"}</button>
-            <button disabled={exporting} onClick={() => startPlayback(0, true)} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-3 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
+            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length){setStatus(`${missing.length} scene(s) mein voiceover missing hai. Audio tab mein har dialogue record ya attach karo; browser TTS export mein include nahi hoti.`);setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-3 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
           </div>
           <p className="mt-3 text-xs leading-5 text-zinc-400">{status}</p>
         </section>
@@ -441,7 +495,7 @@ export default function ShortsStudioPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-[10px] font-bold tracking-widest text-zinc-400">CHARACTER PREVIEW & RIGGING STAGE</p><p className="mt-1 text-sm font-bold">Character Preview — {selectedCharacter.name}</p></div><div className="flex gap-1 rounded-lg border border-white/10 p-1"><button onClick={()=>setPreviewMode("half")} className={`rounded-md px-2 py-1 text-[10px] ${previewMode==="half"?"gradient-button":""}`}>Half-Body</button><button onClick={()=>setPreviewMode("full")} className={`rounded-md px-2 py-1 text-[10px] ${previewMode==="full"?"gradient-button":""}`}>Full-Body</button></div></div>
                 <div className="relative flex h-[350px] items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-slate-700 to-slate-900"><div className="absolute inset-0 opacity-20" style={{backgroundImage:"linear-gradient(rgba(255,255,255,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.15) 1px,transparent 1px)",backgroundSize:"24px 24px"}}/><div className="relative z-10 h-full w-full max-w-[430px]"><CharacterAvatar character={selectedCharacter} size="large" mood={previewMood} fullBody={previewMode==="full"}/></div><div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/20"/></div>
                 <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-bold">Lip-Sync & Eye-Blink Test</p><span className="text-[10px] text-emerald-300">● Auto Blink Preview</span></div>
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-2"><span className="text-[10px] text-zinc-300">Preview Stage · Character rig</span><button onClick={()=>{if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Hello, main "+selectedCharacter.name+" hoon!");const custom=buffersRef.current.get(`character:${selectedCharacter.id}`);if(custom){const kit=ensureAudio();void kit.ctx.resume().then(()=>{const src=kit.ctx.createBufferSource();src.buffer=custom;src.connect(kit.ctx.destination);src.start();});return;}const v=voiceOptions.find(x=>x.voiceURI===selectedCharacter.voiceURI);if(v){u.voice=v;u.lang=v.lang;}u.rate=selectedCharacter.voiceRate??1;u.pitch=selectedCharacter.voicePitch??1;window.speechSynthesis.speak(u);}} className="rounded-lg border border-violet-400/30 px-3 py-2 text-[10px] text-violet-200">♫ Test Character Voice</button></div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-2"><span className="text-[10px] text-zinc-300">Preview Stage · Character rig</span><button onClick={()=>{if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Hello, main "+selectedCharacter.name+" hoon!");const v=voiceOptions.find(x=>x.voiceURI===selectedCharacter.voiceURI);if(v){u.voice=v;u.lang=v.lang;}u.rate=selectedCharacter.voiceRate??1;u.pitch=selectedCharacter.voicePitch??1;window.speechSynthesis.speak(u);}} className="rounded-lg border border-violet-400/30 px-3 py-2 text-[10px] text-violet-200">♫ Test Character Voice</button></div>
                 <div><p className="mb-2 text-[10px] font-bold text-zinc-400">EXPRESSION QUICK-SWITCHES</p><div className="flex flex-wrap gap-2">{([{m:"happy",label:"😊 Happy"},{m:"sad",label:"😢 Sad"},{m:"surprised",label:"😮 Surprised"},{m:"angry",label:"😠 Angry"},{m:"calm",label:"😌 Confessional"}] as const).map(x=><button key={x.m} onClick={()=>setPreviewMood(x.m)} className={`rounded-lg border px-3 py-2 text-[10px] ${previewMood===x.m?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.label}</button>)}</div></div>
               </section>
               <aside className="space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
@@ -456,13 +510,20 @@ export default function ShortsStudioPage() {
                   <div><p className="label">Skin Tone</p><div className="flex flex-wrap gap-2">{["#f4cfae","#e8b88f","#c98c65","#a96845","#70452b"].map(col=><button key={col} onClick={()=>patchLook(selectedCharacter,{skin:col})} className="h-7 w-7 rounded-full border border-white/30" style={{background:col}}/>)}</div></div>
                   <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={selectedCharacter.look.glasses} onChange={e=>patchLook(selectedCharacter,{glasses:e.target.checked})}/> Glasses / Chashma</label>
                 </div>}
-                {customizerTab==="voice"&&<div className="space-y-3"><p className="text-xs font-bold">AI Voice: {selectedCharacter.name}</p><label className="block"><span className="label">VOICE REGION / LANGUAGE</span><select className="field" value={voiceLanguageFilter} onChange={e=>setVoiceLanguageFilter(e.target.value as typeof voiceLanguageFilter)}><option value="all">All available voices</option><option value="hi">Hindi · हिंदी</option><option value="bho">Bhojpuri · भोजपुरी (if installed)</option><option value="en-in">Indian English</option><option value="other">Other Indian / international</option></select></label><label className="block"><span className="label">DEFAULT VOICE</span><select className="field" value={selectedCharacter.voiceURI??""} onChange={e=>patchChar(selectedCharacter.id,{voiceURI:e.target.value})}><option value="">Use Studio default voice</option>{(["hi","bho","en-in","other"] as const).filter(group=>voiceLanguageFilter==="all"||voiceLanguageFilter===group).map(group=><optgroup key={group} label={({hi:"Hindi voices",bho:"Bhojpuri voices (device support required)","en-in":"Indian English voices",other:"Other voices"} as const)[group]}>{voiceOptions.filter(v=>{const lang=v.lang.toLowerCase();return group==="hi"?lang.startsWith("hi"):group==="bho"?(lang.startsWith("bho")||/bhojpuri/i.test(v.name)):group==="en-in"?lang==="en-in":!lang.startsWith("hi")&&lang!=="en-in"&&!lang.startsWith("bho");}).map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)}</optgroup>)}</select></label><div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-500/[.05] p-3"><p className="mb-1 text-xs font-bold">🎙 Add your own voice</p><p className="mb-2 text-[10px] text-zinc-400">Apni recorded voice (MP3, WAV, M4A) upload karo. Ye selected character ke dialogue playback aur export mein use hogi. Ye voice cloning nahi hai; uploaded recording hi play hogi.</p><label className="inline-flex cursor-pointer rounded-lg border border-fuchsia-400/40 px-3 py-2 text-[10px]">＋ Upload / Replace my voice<input type="file" accept="audio/*" className="hidden" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;try{const kit=ensureAudio();const buffer=await kit.ctx.decodeAudioData(await f.arrayBuffer());buffersRef.current.set(`character:${selectedCharacter.id}`,buffer);await saveAudioAsset(`character-voice:${selectedCharacter.id}`,f);patchChar(selectedCharacter.id,{customVoiceName:f.name,voiceURI:""});setCustomVoiceNames(current=>({...current,[selectedCharacter.id]:f.name}));setStatus(`Custom voice added for ${selectedCharacter.name}. Scene playback and export will use this recording.`);}catch{setStatus("Audio file could not be read. Try MP3 or WAV.");}}}/></label>{(customVoiceNames[selectedCharacter.id]||selectedCharacter.customVoiceName)&&<div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-emerald-300"><span className="truncate">♫ {customVoiceNames[selectedCharacter.id]||selectedCharacter.customVoiceName}</span><button onClick={()=>{buffersRef.current.delete(`character:${selectedCharacter.id}`);void deleteAudioAsset(`character-voice:${selectedCharacter.id}`);setCustomVoiceNames(current=>{const next={...current};delete next[selectedCharacter.id];return next;});patchChar(selectedCharacter.id,{customVoiceName:undefined});setStatus("Custom character voice removed.");}} className="text-red-300">Remove</button></div>}</div><label className="block"><span className="label">PITCH · {selectedCharacter.voicePitch??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".5" max="2" step=".05" value={selectedCharacter.voicePitch??1} onChange={e=>patchChar(selectedCharacter.id,{voicePitch:Number(e.target.value)})}/></label><label className="block"><span className="label">SPEED · {selectedCharacter.voiceRate??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".6" max="1.5" step=".05" value={selectedCharacter.voiceRate??1} onChange={e=>patchChar(selectedCharacter.id,{voiceRate:Number(e.target.value)})}/></label><p className="text-[10px] text-zinc-500">Browser/device ke installed voices available hain. Exported video mein actual voice lane ke liye attached voiceover zaroori hai.</p></div>}
+                {customizerTab==="voice"&&<div className="space-y-3"><p className="text-xs font-bold">AI Voice: {selectedCharacter.name}</p><label className="block"><span className="label">VOICE LANGUAGE</span><select className="field" value={voiceLanguageFilter} onChange={e=>setVoiceLanguageFilter(e.target.value as VoiceGroup)}><option value="all">All installed voices</option>{VOICE_GROUPS.map(g=><option key={g.id} value={g.id}>{g.label}</option>)}</select></label><label className="block"><span className="label">CHARACTER VOICE · DEVICE LIBRARY</span><select className="field" value={selectedCharacter.voiceURI??""} onChange={e=>patchChar(selectedCharacter.id,{voiceURI:e.target.value})}><option value="">Use Studio default voice</option>{(voiceLanguageFilter==="all"?VOICE_GROUPS:VOICE_GROUPS.filter(g=>g.id===voiceLanguageFilter)).map(group=><optgroup key={group.id} label={group.label}>{voiceOptions.filter(v=>voiceMatchesGroup(v,group.id)).map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}{v.localService?" · on-device":" · network"}</option>)}</optgroup>)}</select><span className="mt-1 block text-[10px] text-zinc-500">{voiceOptions.length} voices detected on this device. Language availability depends on Chrome/Windows installed speech voices.</span></label>{voiceLanguageFilter==="bho"&&!voiceOptions.some(v=>voiceMatchesGroup(v,"bho"))&&<p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-2 text-[10px] text-amber-200">Is device par Bhojpuri TTS voice installed nahi hai. Bhojpuri dialogue ke liye apni recording Audio tab mein record/attach karo, ya compatible Bhojpuri TTS provider connect karo.</p>}<p className="rounded-lg border border-fuchsia-400/20 bg-fuchsia-500/[.05] p-2 text-[10px] text-zinc-300">Apni real voice ko dialogue ke saath record karne ke liye Audio tab → Record My Voice use karo. Voice sample upload ko cloned TTS samajhna sahi nahi hoga.</p><label className="block"><span className="label">PITCH · {selectedCharacter.voicePitch??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".5" max="2" step=".05" value={selectedCharacter.voicePitch??1} onChange={e=>patchChar(selectedCharacter.id,{voicePitch:Number(e.target.value)})}/></label><label className="block"><span className="label">SPEED · {selectedCharacter.voiceRate??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".6" max="1.5" step=".05" value={selectedCharacter.voiceRate??1} onChange={e=>patchChar(selectedCharacter.id,{voiceRate:Number(e.target.value)})}/></label><p className="text-[10px] text-zinc-500">Browser/device ke installed voices available hain. Exported video mein actual voice lane ke liye attached voiceover zaroori hai.</p></div>}
                 {customizerTab==="poses"&&<div className="space-y-3"><p className="text-xs font-bold">Default Poses & Gestures</p><div className="grid grid-cols-2 gap-2">{([{v:"idle",l:"😐 Idle / Breathing"},{v:"explaining",l:"🗣 Explaining"},{v:"shocked",l:"😮 Shocked / Gasp"},{v:"thinking",l:"🤔 Thinking"},{v:"hands-hips",l:"🙌 Hands on Hips"},{v:"expressive",l:"😊 Expressive"}] as const).map(x=><button key={x.v} onClick={()=>patchChar(selectedCharacter.id,{defaultPose:x.v})} className={`rounded-lg border p-2 text-[10px] ${(selectedCharacter.defaultPose??"idle")===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div><p className="text-[10px] text-zinc-500">Pose profile is saved with this character and appears in the rig preview.</p></div>}
                 <button onClick={()=>setStatus(`${selectedCharacter.name} saved automatically and synced to this story.`)} className="gradient-button w-full rounded-lg px-2 py-2 text-[10px] font-bold">Save Character & Sync to Story</button>
               </aside>
             </div>
           )}{tab === "audio" && (
             <div className="space-y-4">
+              <div className="rounded-2xl border border-fuchsia-400/25 bg-fuchsia-500/[.06] p-4">
+                <p className="label">RECORD YOUR OWN VOICE · {active.title}</p>
+                <p className="mb-3 text-xs text-zinc-300">Scene speaker: <b>{nameOf(active.speakerId)}</b> · Dialogue: “{active.text}”</p>
+                <div className="flex flex-wrap gap-2"><button type="button" disabled={isRecordingVoice} onClick={()=>void startVoiceRecording()} className="gradient-button rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-40">● Record My Voice</button><button type="button" disabled={!isRecordingVoice} onClick={stopVoiceRecording} className="rounded-xl border border-red-400/40 px-4 py-2 text-xs text-red-200 disabled:opacity-40">■ Stop & Save</button></div>
+                {micMessage&&<p className="mt-2 text-[10px] text-zinc-300">{micMessage}</p>}
+                <p className="mt-2 text-[10px] text-zinc-500">Recording browser microphone se hoti hai. Stop karte hi voiceover current scene ke saath save hoti hai aur WebM export mein mix hoti hai. Har scene ka dialogue alag record karo.</p>
+              </div>
               <div className="rounded-2xl border border-violet-400/20 bg-violet-500/[.06] p-4">
                 <p className="label">SCENE VOICEOVER · {active.title}</p>
                 <p className="mb-3 text-xs text-zinc-400">MP3/WAV/M4A voiceover attach karo. Audio playback aur export ke mix mein include hogi; waveform aur mouth movement audio level se drive honge.</p>
@@ -472,7 +533,7 @@ export default function ShortsStudioPage() {
               <div className="rounded-2xl border border-white/10 p-4"><p className="label">BACKGROUND MUSIC</p><p className="mb-3 text-xs text-zinc-400">{bgmName||"No BGM attached"} · Entire short ke neeche chalega.</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">＋ Add BGM<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachBgm(f);e.target.value="";}}/></label><button onClick={()=>{bgmBufferRef.current=null;void deleteAudioAsset("bgm");setBgmName("");}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove BGM</button></div></div>
               <div className="rounded-2xl border border-white/10 p-4"><p className="label">SOUND EFFECT · SELECTED SCENE</p><p className="mb-3 text-xs text-zinc-400">{sfxName[active.id]||"No SFX on this scene"}</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">✦ Add SFX<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachSfx(f);e.target.value="";}}/></label><button onClick={()=>{sfxBuffersRef.current.delete(active.id);void deleteAudioAsset(`sfx:${active.id}`);setSfxName(n=>{const x={...n};delete x[active.id];return x;});}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove</button></div></div>
               <label className="flex items-center gap-3 text-xs"><input type="checkbox" checked={loopPlayback} onChange={e=>setLoopPlayback(e.target.checked)}/>Loop playback and background music</label>
-              <p className="text-xs text-zinc-500">Audio tracks are mixed into the WebM export. Voice preview from the browser is not embedded in the exported file.</p>
+              <p className="text-xs text-amber-200">Important: Browser TTS is only for live preview; it is not captured in video export. Exported dialogue audio must be recorded with “Record My Voice” or attached as a scene voiceover. BGM/SFX are mixed separately.</p>
             </div>
           )}
           {tab === "subtitles" && (
@@ -496,7 +557,7 @@ export default function ShortsStudioPage() {
               <label className="block max-w-xs"><span className="label">QUALITY</span><select className="field" value={quality} onChange={(e) => setQuality(Number(e.target.value))}><option value={0.667}>720p (fast, phone-safe)</option><option value={1}>1080p (heavy)</option></select></label>
               <ol className="list-decimal space-y-1 pl-5 text-zinc-400">
                 <li>Script banao ya dialogue edit karo.</li>
-                <li>Har scene me ElevenLabs/TTS ki audio attach karo (lip-sync audio se hota hai).</li>
+                <li>Har scene ka dialogue mic se record karo ya generated TTS audio attach karo.</li>
                 <li>Export WebM dabao, video khatam hone tak tab khula rakho.</li>
               </ol>
               <p className="text-xs leading-5 text-zinc-500">Ye 2D vector animation hai jo browser me render hoti hai. Project text/characters autosave hote hain; audio files refresh ke baad dobara attach karni padti hain.</p>
