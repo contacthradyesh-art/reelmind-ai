@@ -15,7 +15,7 @@ function providerMessage(status: number, message: string) {
   if (status === 401 || status === 403 || /api key not valid|permission_denied|api_key_invalid|unauthorized/.test(m))
     return "Gemini API key invalid hai ya is project ko Gemini API ki permission nahi mili. Vercel → Settings → Environment Variables mein GEMINI_API_KEY check karke Production/Preview ke liye redeploy karo.";
   if (status === 404 || /not found|model.*not supported/.test(m))
-    return "Gemini model available nahi hai. Vercel mein GEMINI_MODEL ko gemini-2.5-flash set karke redeploy karo.";
+    return "Configured Gemini model available nahi hai. Vercel mein GEMINI_MODEL ko gemini-3.5-flash-lite set karke redeploy karo.";
   if (status === 429 || /quota|resource_exhausted|rate limit/.test(m))
     return "Gemini API quota/rate limit khatam hai. Google AI Studio mein quota/billing check karke kuch der baad retry karo.";
   if (status >= 500) return "Google Gemini service abhi unavailable hai. Thodi der baad retry karo.";
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   const prompt = String(body.prompt ?? "").trim().slice(0, 700);
   if (prompt.length < 8) return NextResponse.json({ error: "Character ka description kam se kam 8 characters ka likho." }, { status: 400 });
 
-  const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const model = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
   const instruction = `Design one original, production-friendly character for a 2D animation rig from this brief: "${prompt}". Return only JSON with keys name, kind, skin, hair, hairStyle, outfit, accent, glasses, outfitStyle, accessory, defaultPose. kind must be one of ${kinds.join(", ")}; hairStyle one of ${hairs.join(", ")}; outfitStyle one of ${outfits.join(", ")}; accessory one of ${accessories.join(", ")}; defaultPose one of ${poses.join(", ")}. skin, hair, outfit, accent must be six-digit hex colours. name max 24 characters. Make a coherent Indian-friendly character when nationality is not specified. No extra keys.`;
 
   try {
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
         contents: [{ role: "user", parts: [{ text: instruction }] }],
         generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: 700 },
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(40000),
       cache: "no-store",
     });
 
