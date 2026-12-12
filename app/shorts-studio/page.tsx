@@ -28,7 +28,7 @@ function CharacterAvatar({ character, size = "small", mood = "happy", fullBody =
   },[character,size,mood,fullBody]);
   return <canvas ref={ref} width={size==="large"?540:120} height={size==="large"?(fullBody?560:440):120} className="h-full w-full" aria-label={character.name}/>;
 }
-async function compressCharacterArtwork(file: File): Promise<string> {
+async function compressCharacterArtwork(file: File, chromaKey = false): Promise<string> {
   if (!file.type.startsWith("image/") || file.size > 12 * 1024 * 1024) throw new Error("Unsupported image");
   const bitmap = await createImageBitmap(file);
   const ratio = Math.min(1, 768 / bitmap.width, 1152 / bitmap.height);
@@ -40,6 +40,15 @@ async function compressCharacterArtwork(file: File): Promise<string> {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
+  if (chromaKey) {
+    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const px = frame.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const r=px[i], g=px[i+1], b=px[i+2];
+      if (g > 105 && g > r * 1.38 && g > b * 1.28 && g - Math.max(r,b) > 42) px[i+3] = 0;
+    }
+    ctx.putImageData(frame,0,0);
+  }
   let data = canvas.toDataURL("image/webp", .86);
   if (data.length > 1_100_000) data = canvas.toDataURL("image/webp", .68);
   if (data.length > 1_500_000) throw new Error("Image too large after compression");
@@ -359,6 +368,22 @@ export default function ShortsStudioPage() {
   const dupScene = () => { const s = { ...active, id: uid("s"), title: `${active.title} copy` }; setProject((p) => { const i = p.scenes.findIndex((x) => x.id === active.id); const n = [...p.scenes]; n.splice(i + 1, 0, s); return { ...p, scenes: n }; }); setActiveId(s.id); };
   const delScene = () => { if (project.scenes.length < 2) return; const rest = project.scenes.filter((s) => s.id !== active.id); setProject((p) => ({ ...p, scenes: rest })); setActiveId(rest[0].id); };
   const moveScene = (d: -1 | 1) => setProject((p) => { const i = p.scenes.findIndex((s) => s.id === active.id), j = i + d; if (j < 0 || j >= p.scenes.length) return p; const n = [...p.scenes]; [n[i], n[j]] = [n[j], n[i]]; return { ...p, scenes: n }; });
+  const generatePremiumArtwork = async () => {
+    if (characterPrompt.trim().length < 8 || characterAiBusy) return;
+    setCharacterAiBusy(true); setStatus("Premium character artwork generate ho raha hai. Ismein thoda samay lag sakta hai...");
+    try {
+      const response = await fetch("/api/character-image",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:characterPrompt,name:selectedCharacter.name})});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Image generation failed");
+      const file = new File([Uint8Array.from(atob(data.image),ch=>ch.charCodeAt(0))], "reelmind-character.png", {type:data.mimeType||"image/png"});
+      const artwork = await compressCharacterArtwork(file,true);
+      patchChar(selectedCharacter.id,{artwork,artworkExpressions:{}});
+      setStatus("Premium artwork generated and applied. Transparent background processed; upload expression variants for mood-specific faces.");
+    } catch(error) {
+      setStatus(error instanceof Error ? error.message : "Premium artwork generation failed.");
+    } finally { setCharacterAiBusy(false); }
+  };
+
   const generateCharacterFromPrompt = async () => {
     if (!characterPrompt.trim() || characterAiBusy) return;
     setCharacterAiBusy(true); setStatus("AI character design ban raha hai...");
@@ -562,6 +587,8 @@ export default function ShortsStudioPage() {
                     <label className="block cursor-pointer rounded-lg border border-fuchsia-400/40 px-3 py-2 text-center text-[10px] font-bold text-fuchsia-100 hover:bg-fuchsia-500/10">＋ Upload Premium Character (PNG / WebP)
                       <input type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;try{const art=await compressCharacterArtwork(file);patchChar(selectedCharacter.id,{artwork:art,artworkExpressions:{}});setStatus("Premium character artwork added. Vector look settings are preserved; upload expression variants for mood changes.");}catch{setStatus("Image process nahi hui. PNG, WebP ya JPG image try karo (max 12 MB).");}}}/>
                     </label>
+                    <button type="button" onClick={()=>void generatePremiumArtwork()} disabled={characterAiBusy||characterPrompt.trim().length<8} className="gradient-button mt-2 w-full rounded-lg px-3 py-2.5 text-[10px] font-bold disabled:opacity-40">{characterAiBusy?"Generating artwork…":"✦ Generate Premium 3D-style Artwork"}</button>
+                    <p className="mt-1 text-[9px] leading-4 text-amber-200/75">Image generation may consume Gemini API quota/billing. Requires GEMINI_API_KEY and image-model access on Vercel.</p>
                     {selectedCharacter.artwork&&<div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-emerald-300">✓ Premium artwork active</span><button onClick={()=>patchChar(selectedCharacter.id,{artwork:undefined,artworkExpressions:undefined})} className="text-[10px] text-red-300">Remove artwork</button></div>}
                     <label className="mt-3 block cursor-pointer rounded-lg border border-white/15 px-3 py-2 text-center text-[10px] hover:bg-white/5">＋ Add “{previewMood}” expression image
                       <input type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;try{const art=await compressCharacterArtwork(file);patchChar(selectedCharacter.id,{artworkExpressions:{...(selectedCharacter.artworkExpressions??{}),[previewMood]:art}});setStatus(previewMood+" expression artwork added.");}catch{setStatus("Expression image process nahi hui. PNG/WebP/JPG try karo.");}}}/>
