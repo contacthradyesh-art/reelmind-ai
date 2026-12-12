@@ -24,7 +24,7 @@ function CharacterAvatar({ character, size = "small", mood = "happy", fullBody =
     const w=canvas.width,h=canvas.height; const g=ctx.createLinearGradient(0,0,w,h); g.addColorStop(0,"#40305d");g.addColorStop(1,"#17283d");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
     const baseY=size==="large"?(fullBody?365:390):110; const scale=size==="large"?(fullBody?.47:.54):.22;
     drawCharacter(ctx,character,w/2,baseY,scale,1.2,0,mood,1,false);
-    if(size==="large"&&fullBody){ctx.strokeStyle=character.look.outfit;ctx.lineWidth=44;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(w/2-62,baseY-5);ctx.lineTo(w/2-72,h-22);ctx.moveTo(w/2+62,baseY-5);ctx.lineTo(w/2+72,h-22);ctx.stroke();ctx.strokeStyle="#24202d";ctx.lineWidth=18;ctx.beginPath();ctx.moveTo(w/2-72,h-22);ctx.lineTo(w/2-105,h-8);ctx.moveTo(w/2+72,h-22);ctx.lineTo(w/2+105,h-8);ctx.stroke();}
+
   },[character,size,mood,fullBody]);
   return <canvas ref={ref} width={size==="large"?540:120} height={size==="large"?(fullBody?560:440):120} className="h-full w-full" aria-label={character.name}/>;
 }
@@ -137,6 +137,8 @@ export default function ShortsStudioPage() {
   const [previewMode, setPreviewMode] = useState<"half"|"full">("half");
   const [showPresetLibrary, setShowPresetLibrary] = useState(false);
   const [presetFilter, setPresetFilter] = useState("All");
+  const [characterPrompt, setCharacterPrompt] = useState("");
+  const [characterAiBusy, setCharacterAiBusy] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
@@ -357,6 +359,27 @@ export default function ShortsStudioPage() {
   const dupScene = () => { const s = { ...active, id: uid("s"), title: `${active.title} copy` }; setProject((p) => { const i = p.scenes.findIndex((x) => x.id === active.id); const n = [...p.scenes]; n.splice(i + 1, 0, s); return { ...p, scenes: n }; }); setActiveId(s.id); };
   const delScene = () => { if (project.scenes.length < 2) return; const rest = project.scenes.filter((s) => s.id !== active.id); setProject((p) => ({ ...p, scenes: rest })); setActiveId(rest[0].id); };
   const moveScene = (d: -1 | 1) => setProject((p) => { const i = p.scenes.findIndex((s) => s.id === active.id), j = i + d; if (j < 0 || j >= p.scenes.length) return p; const n = [...p.scenes]; [n[i], n[j]] = [n[j], n[i]]; return { ...p, scenes: n }; });
+  const generateCharacterFromPrompt = async () => {
+    if (!characterPrompt.trim() || characterAiBusy) return;
+    setCharacterAiBusy(true); setStatus("AI character design ban raha hai...");
+    try {
+      const response = await fetch("/api/character-design", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({prompt:characterPrompt,name:selectedCharacter.name}) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "AI character design unavailable");
+      const next = { name:String(data.name||"AI Character").slice(0,24), kind:data.kind, look:{...selectedCharacter.look,...data.look}, defaultPose:data.defaultPose };
+      if (projectRef.current.characters.length >= 24) patchChar(selectedCharacter.id,next);
+      else {
+        const created: Character = { id:uid("c"), ...next };
+        setProject(p=>({...p,characters:[...p.characters,created]}));
+        setSelectedCharacterId(created.id);
+      }
+      setCharacterPrompt("");
+      setStatus("AI character design ready! Character rig preview mein apply ho gaya.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "AI character design failed. Please retry.");
+    } finally { setCharacterAiBusy(false); }
+  };
+
   const addChar = (preset?: typeof characterPresets[number]) => {
     if (projectRef.current.characters.length >= 24) { setStatus("Ek project mein maximum 24 characters add kar sakte ho."); return; }
     const next: Character = preset ? { id: uid("c"), name: preset.name, kind: preset.kind, look: { ...preset.look } } : { id: uid("c"), name: `Custom Character ${projectRef.current.characters.length + 1}`, kind: "custom", look: { ...starterCharacters[0].look, accent: "#06b6d4", outfit: "#0e7490" } };
@@ -527,6 +550,12 @@ export default function ShortsStudioPage() {
                 <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/10 p-1">{([{id:"appearance",label:"Appearance"},{id:"voice",label:"Default Voice"},{id:"poses",label:"Poses & Gestures"}] as const).map(x=><button key={x.id} onClick={()=>setCustomizerTab(x.id)} className={`rounded-md px-1 py-2 text-[9px] ${customizerTab===x.id?"bg-violet-500/30 text-white":"text-zinc-400"}`}>{x.label}</button>)}</div>
                 {customizerTab==="appearance"&&<div className="space-y-3">
                   <label className="block"><span className="label">CHARACTER NAME</span><input className="field" value={selectedCharacter.name} onChange={e=>patchChar(selectedCharacter.id,{name:e.target.value.slice(0,24)})}/></label>
+                  <div className="rounded-xl border border-violet-400/25 bg-violet-500/[.07] p-3">
+                    <p className="label">✦ AI CHARACTER GENERATOR</p>
+                    <textarea className="field mt-2 min-h-20" maxLength={700} value={characterPrompt} onChange={e=>setCharacterPrompt(e.target.value)} placeholder="Example: 22 saal ka Indian college student, curly black hair, round glasses, olive hoodie, friendly confident personality..."/>
+                    <button type="button" onClick={()=>void generateCharacterFromPrompt()} disabled={characterAiBusy||characterPrompt.trim().length<8} className="gradient-button mt-2 w-full rounded-lg px-3 py-2.5 text-[11px] font-bold disabled:opacity-40">{characterAiBusy?"Designing character…":"✦ Generate Character with AI"}</button>
+                    <p className="mt-2 text-[9px] leading-4 text-zinc-500">Gemini AI brief se character ka look, colours, profession, hairstyle aur default rig pose banata hai. AI image generation / photoreal 3D mesh ke liye separate image/3D provider integration abhi required hai.</p>
+                  </div>
                   <div className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[.06] p-3">
                     <p className="label">PREMIUM CHARACTER ART · PHOTOREAL / 3D LOOK</p>
                     <p className="mb-2 text-[10px] leading-4 text-zinc-400">Transparent PNG/WebP artwork upload karo. AI image tool se full-body character ko transparent background mein banao. Same character identity maintain karne ke liye har expression mein same face, hair aur outfit rakho.</p>
@@ -548,7 +577,7 @@ export default function ShortsStudioPage() {
                   <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={selectedCharacter.look.glasses} onChange={e=>patchLook(selectedCharacter,{glasses:e.target.checked})}/> Glasses / Chashma</label>
                 </div>}
                 {customizerTab==="voice"&&<div className="space-y-3"><p className="text-xs font-bold">AI Voice: {selectedCharacter.name}</p><label className="block"><span className="label">VOICE LANGUAGE</span><select className="field" value={voiceLanguageFilter} onChange={e=>setVoiceLanguageFilter(e.target.value as VoiceGroup)}><option value="all">All installed voices</option>{VOICE_GROUPS.map(g=><option key={g.id} value={g.id}>{g.label}</option>)}</select></label><label className="block"><span className="label">CHARACTER VOICE · DEVICE LIBRARY</span><select className="field" value={selectedCharacter.voiceURI??""} onChange={e=>patchChar(selectedCharacter.id,{voiceURI:e.target.value})}><option value="">Use Studio default voice</option>{(voiceLanguageFilter==="all"?VOICE_GROUPS:VOICE_GROUPS.filter(g=>g.id===voiceLanguageFilter)).map(group=><optgroup key={group.id} label={group.label}>{voiceOptions.filter(v=>voiceMatchesGroup(v,group.id)).map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}{v.localService?" · on-device":" · network"}</option>)}</optgroup>)}</select><span className="mt-1 block text-[10px] text-zinc-500">{voiceOptions.length} voices detected on this device. Language availability depends on Chrome/Windows installed speech voices.</span><button type="button" onClick={()=>{const list=window.speechSynthesis?.getVoices()??[];setVoiceOptions(list);setStatus(`${list.length} installed speech voices refreshed.`);}} className="mt-2 rounded-lg border border-white/15 px-3 py-2 text-[10px]">↻ Refresh device voices</button></label>{voiceLanguageFilter==="bho"&&!voiceOptions.some(v=>voiceMatchesGroup(v,"bho"))&&<p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-2 text-[10px] text-amber-200">Is device par Bhojpuri TTS voice installed nahi hai. Bhojpuri dialogue ke liye apni recording Audio tab mein record/attach karo, ya compatible Bhojpuri TTS provider connect karo.</p>}<p className="rounded-lg border border-fuchsia-400/20 bg-fuchsia-500/[.05] p-2 text-[10px] text-zinc-300">Apni real voice ko dialogue ke saath record karne ke liye Audio tab → Record My Voice use karo. Voice sample upload ko cloned TTS samajhna sahi nahi hoga.</p><label className="block"><span className="label">PITCH · {selectedCharacter.voicePitch??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".5" max="2" step=".05" value={selectedCharacter.voicePitch??1} onChange={e=>patchChar(selectedCharacter.id,{voicePitch:Number(e.target.value)})}/></label><label className="block"><span className="label">SPEED · {selectedCharacter.voiceRate??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".6" max="1.5" step=".05" value={selectedCharacter.voiceRate??1} onChange={e=>patchChar(selectedCharacter.id,{voiceRate:Number(e.target.value)})}/></label><p className="text-[10px] text-zinc-500">Browser/device ke installed voices available hain. Exported video mein actual voice lane ke liye attached voiceover zaroori hai.</p></div>}
-                {customizerTab==="poses"&&<div className="space-y-3"><p className="text-xs font-bold">Default Poses & Gestures</p><div className="grid grid-cols-2 gap-2">{([{v:"idle",l:"😐 Idle / Breathing"},{v:"explaining",l:"🗣 Explaining"},{v:"shocked",l:"😮 Shocked / Gasp"},{v:"thinking",l:"🤔 Thinking"},{v:"hands-hips",l:"🙌 Hands on Hips"},{v:"expressive",l:"😊 Expressive"}] as const).map(x=><button key={x.v} onClick={()=>patchChar(selectedCharacter.id,{defaultPose:x.v})} className={`rounded-lg border p-2 text-[10px] ${(selectedCharacter.defaultPose??"idle")===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div><p className="text-[10px] text-zinc-500">Pose profile is saved with this character and appears in the rig preview.</p></div>}
+                {customizerTab==="poses"&&<div className="space-y-3"><p className="text-xs font-bold">Default Poses & Gestures</p><div className="grid grid-cols-2 gap-2">{([{v:"idle",l:"😐 Idle / Breathing"},{v:"explaining",l:"🗣 Explaining"},{v:"shocked",l:"😮 Shocked / Gasp"},{v:"thinking",l:"🤔 Thinking"},{v:"hands-hips",l:"🙌 Hands on Hips"},{v:"expressive",l:"😊 Expressive"},{v:"walking",l:"🚶 Walk"},{v:"running",l:"🏃 Run"},{v:"sitting",l:"🪑 Sit"},{v:"jumping",l:"⬆ Jump"},{v:"waving",l:"👋 Wave"},{v:"dancing",l:"💃 Dance"}] as const).map(x=><button key={x.v} onClick={()=>patchChar(selectedCharacter.id,{defaultPose:x.v})} className={`rounded-lg border p-2 text-[10px] ${(selectedCharacter.defaultPose??"idle")===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div><p className="text-[10px] text-zinc-500">Pose profile is saved with this character and appears in the rig preview.</p></div>}
                 <button onClick={()=>setStatus(`${selectedCharacter.name} saved automatically and synced to this story.`)} className="gradient-button w-full rounded-lg px-2 py-2 text-[10px] font-bold">Save Character & Sync to Story</button>
               </aside>
             </div>
