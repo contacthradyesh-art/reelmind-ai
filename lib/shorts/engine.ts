@@ -147,8 +147,16 @@ function shade(hex: string, amt: number) {
   const f = (v: number) => Math.round(clamp(v + amt, 0, 255));
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
-function fillOut(ctx: Ctx, fill: string, lw = 7) {
+function fillOut(ctx: Ctx, fill: string | CanvasGradient, lw = 7) {
   ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.lineJoin = "round"; ctx.stroke();
+}
+function surface(ctx: Ctx, top: string, bottom: string, x1: number, y1: number, x2: number, y2: number) {
+  const g = ctx.createLinearGradient(x1, y1, x2, y2);
+  g.addColorStop(0, top); g.addColorStop(0.52, top); g.addColorStop(1, bottom);
+  return g;
+}
+function softShadow(ctx: Ctx, x: number, y: number, rx: number, ry: number, color = "rgba(20,12,18,.18)") {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
 }
 
 export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, scale: number, t: number, mouth: number, mood: Mood, face: 1 | -1, talking: boolean) {
@@ -158,6 +166,8 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   ctx.translate(x, y); ctx.scale(scale * face, scale);
   ctx.rotate(Math.sin(t * 1.3) * 0.015 + (talking ? Math.sin(t * 4) * 0.02 : 0));
 
+  // Soft contact shadow grounds the character instead of the flat sticker look.
+  softShadow(ctx, 0, 48, 220, 22, "rgba(0,0,0,.22)");
   // back hair
   if (L.hairStyle === "long") {
     ctx.beginPath(); ctx.roundRect(-190, -590 + bob, 380, 520, 150); fillOut(ctx, L.hair);
@@ -173,17 +183,19 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   ctx.quadraticCurveTo(-170, -260 + bob, -70, -265 + bob);
   ctx.lineTo(70, -265 + bob);
   ctx.quadraticCurveTo(170, -260 + bob, 190, -170 + bob);
-  ctx.lineTo(210, 60); ctx.closePath(); fillOut(ctx, L.outfit);
+  ctx.lineTo(210, 60); ctx.closePath(); fillOut(ctx, surface(ctx, shade(L.outfit, 24), shade(L.outfit, -38), -190, -270 + bob, 190, 70), 8);
   if (L.outfitStyle === "jacket" || L.outfitStyle === "uniform" || L.outfitStyle === "armor") { ctx.strokeStyle=shade(L.outfit,-35); ctx.lineWidth=12; ctx.beginPath(); ctx.moveTo(0,-250+bob); ctx.lineTo(0,55); ctx.stroke(); ctx.fillStyle=L.accent; ctx.beginPath(); ctx.moveTo(-72,-250+bob); ctx.lineTo(-12,-205+bob); ctx.lineTo(-42,-165+bob); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(72,-250+bob); ctx.lineTo(12,-205+bob); ctx.lineTo(42,-165+bob); ctx.closePath(); ctx.fill(); }
   if (L.outfitStyle === "traditional" || L.outfitStyle === "dress") { ctx.fillStyle=L.accent; ctx.beginPath(); ctx.moveTo(-175,-160+bob); ctx.lineTo(175,-160+bob); ctx.lineTo(215,60); ctx.lineTo(-215,60); ctx.closePath(); ctx.fill(); }
   ctx.strokeStyle = L.accent; ctx.lineWidth = 12; ctx.beginPath();
   ctx.moveTo(-70, -262 + bob); ctx.quadraticCurveTo(0, -190 + bob, 70, -262 + bob); ctx.stroke();
   // neck
-  ctx.beginPath(); ctx.roundRect(-45, -330 + bob, 90, 90, 22); fillOut(ctx, shade(L.skin, -22));
+  ctx.beginPath(); ctx.roundRect(-45, -330 + bob, 90, 90, 22); fillOut(ctx, surface(ctx, shade(L.skin, 12), shade(L.skin, -38), -45, -330 + bob, 45, -240 + bob), 6);
   // ears
   for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 152, -415 + bob, 26, 36, 0, 0, 7); fillOut(ctx, L.skin, 6); }
   // head
-  ctx.beginPath(); ctx.ellipse(0, -420 + bob, 150, 165, 0, 0, 7); fillOut(ctx, L.skin);
+  ctx.beginPath(); ctx.ellipse(0, -420 + bob, 150, 165, 0, 0, 7); fillOut(ctx, surface(ctx, shade(L.skin, 25), shade(L.skin, -28), -110, -585 + bob, 115, -245 + bob), 8);
+  // Subtle cheek/temple contour gives the face more volume.
+  ctx.fillStyle = "rgba(115,65,48,.10)"; ctx.beginPath(); ctx.ellipse(-125,-405+bob,18,82,-.12,0,7); ctx.ellipse(125,-405+bob,18,82,.12,0,7); ctx.fill();
   // hair front
   if (ch.kind === "cat" || ch.kind === "dog") {
     ctx.fillStyle = L.hair; ctx.strokeStyle = OUT; ctx.lineWidth = 7;
@@ -227,8 +239,10 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
     const open = mood === "surprised" ? 1.2 : mood === "angry" ? 0.78 : mood === "sad" ? 0.85 : 1;
     ctx.beginPath(); ctx.ellipse(ex, ey, 31, 38 * open * (1 - closed * 0.95), 0, 0, 7); fillOut(ctx, "#ffffff", 5);
     if (closed < 0.6) {
-      ctx.fillStyle = "#1a1320"; ctx.beginPath(); ctx.arc(ex + 8 + look, ey + 3, 16, 0, 7); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex + 14 + look, ey - 4, 5, 0, 7); ctx.fill();
+      ctx.fillStyle = "#1a1320"; ctx.beginPath(); ctx.arc(ex + 8 + look, ey + 3, 17, 0, 7); ctx.fillStyle = surface(ctx, "#8b684c", "#241a18", ex, ey - 15, ex, ey + 22); ctx.fill();
+      ctx.fillStyle = "#100d12"; ctx.beginPath(); ctx.arc(ex + 9 + look, ey + 4, 9, 0, 7); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.96)"; ctx.beginPath(); ctx.arc(ex + 14 + look, ey - 6, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.arc(ex - 1 + look, ey + 13, 2.5, 0, 7); ctx.fill();
     }
     // brows
     const inner = mood === "angry" ? 16 : mood === "sad" ? -16 : 0, lift = mood === "surprised" ? -22 : mood === "happy" ? -8 : 0;
@@ -259,10 +273,18 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   if (ch.kind === "astronaut") {
     ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 16; ctx.beginPath(); ctx.ellipse(0,-420+bob,177,194,0,0,7); ctx.stroke();
   }
+  // Hair sheen: thin curved strands make the hairstyle feel less like a flat block.
+  if (L.hairStyle !== "cap") {
+    ctx.save(); ctx.globalAlpha = .22; ctx.strokeStyle = shade(L.hair, 100); ctx.lineWidth = 7; ctx.lineCap = "round";
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(-92 + k * 22, hy - 142); ctx.quadraticCurveTo(-35 + k * 18, hy - 190 - k * 3, 18 + k * 25, hy - 150); ctx.stroke(); }
+    ctx.restore();
+  }
   // cheeks + nose
-  ctx.fillStyle = "rgba(255,120,140,.35)";
+  ctx.fillStyle = "rgba(255,120,140,.25)";
   for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 95, -345 + bob, 26, 15, 0, 0, 7); ctx.fill(); }
-  ctx.strokeStyle = shade(L.skin, -60); ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, -372 + bob, 12, 0.2, Math.PI - 0.2); ctx.stroke();
+  ctx.fillStyle = "rgba(111,65,48,.16)"; ctx.beginPath(); ctx.ellipse(0,-369+bob,13,8,0,0,7); ctx.fill();
+  ctx.strokeStyle = shade(L.skin, -60); ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, -372 + bob, 11, 0.2, Math.PI - 0.2); ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.24)"; ctx.beginPath(); ctx.ellipse(-42,-500+bob,38,12,-.35,0,7); ctx.fill();
   // mouth
   const my = -318 + bob;
   if (mouth < 0.08) {
