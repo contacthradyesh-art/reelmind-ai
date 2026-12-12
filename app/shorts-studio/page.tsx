@@ -294,7 +294,8 @@ export default function ShortsStudioPage() {
   const attachAudio = async (file: File) => {
     try {
       const kit = ensureAudio(); const buf = await kit.ctx.decodeAudioData(await file.arrayBuffer());
-      buffersRef.current.set(active.id, buf); setAudioNames((n) => ({ ...n, [active.id]: file.name }));\n      await saveAudioAsset(`voice:${active.id}`, file);
+      buffersRef.current.set(active.id, buf); setAudioNames((n) => ({ ...n, [active.id]: file.name }));
+      await saveAudioAsset(`voice:${active.id}`, file);
       patchScene(active.id, { duration: Math.ceil((buf.duration + 0.4) * 10) / 10 });
       setStatus(`Audio lag gaya: ${file.name} (${buf.duration.toFixed(1)}s). Lip-sync audio se chalega.`);
     } catch { setStatus("Ye audio file decode nahi hui. MP3/WAV/M4A try karo."); }
@@ -311,7 +312,8 @@ export default function ShortsStudioPage() {
       if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const s = toScenes(d.scenes, project.characters); if (s.length) { scenes = s; setStatus("AI script ready! Ab edit karo ya play dabao."); } }
     } catch { /* fall back below */ }
     if (!scenes) { scenes = buildLocalScript(topic, style, project.characters); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
-    buffersRef.current.clear(); setAudioNames({});\n    for (const scene of projectRef.current.scenes) { void deleteAudioAsset(`voice:${scene.id}`); void deleteAudioAsset(`sfx:${scene.id}`); }
+    buffersRef.current.clear(); setAudioNames({});
+    for (const scene of projectRef.current.scenes) { void deleteAudioAsset(`voice:${scene.id}`); void deleteAudioAsset(`sfx:${scene.id}`); }
     setProject((p) => ({ ...p, scenes: scenes! })); setActiveId(scenes[0].id); tRef.current = 0; setUiT(0); setAiBusy(false);
   };
 
