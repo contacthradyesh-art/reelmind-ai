@@ -28,6 +28,11 @@ export default function ShortsStudioPage() {
   const [captions, setCaptions] = useState(true);
   const [quality, setQuality] = useState(0.667);
   const [voicePreview, setVoicePreview] = useState(true);
+  const [voiceOptions, setVoiceOptions] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoice, setSelectedVoice] = useState("");
+  const [voiceRate, setVoiceRate] = useState(0.95);
+  const [voicePitch, setVoicePitch] = useState(1);
+  const voicePrefsRef = useRef({ selectedVoice, voiceRate, voicePitch });
   const [uiT, setUiT] = useState(0);
   const [status, setStatus] = useState("Studio ready hai. Play dabao ya script banao.");
   const [audioNames, setAudioNames] = useState<Record<string, string>>({});
@@ -59,6 +64,18 @@ export default function ShortsStudioPage() {
   }, []);
 
   useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    const loadVoices = () => {
+      const all = window.speechSynthesis.getVoices();
+      setVoiceOptions(all);
+      setSelectedVoice((current) => current && all.some((v) => v.voiceURI === current) ? current : (all.find((v) => v.lang.toLowerCase().startsWith("hi")) ?? all.find((v) => v.lang.toLowerCase().startsWith("en-in")) ?? all[0])?.voiceURI ?? "");
+    };
+    loadVoices();
+    window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
+    return () => window.speechSynthesis.removeEventListener("voiceschanged", loadVoices);
+  }, []);
+
+  useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
@@ -70,10 +87,10 @@ export default function ShortsStudioPage() {
   }, []);
 
   useEffect(() => {
-    projectRef.current = project; optsRef.current = { captions, quality }; voiceRef.current = voicePreview;
+    projectRef.current = project; optsRef.current = { captions, quality }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
     if (loaded) { try { localStorage.setItem(KEY, JSON.stringify(project)); } catch { /* storage full */ } }
     if (!playingRef.current) draw(tRef.current);
-  }, [project, captions, quality, voicePreview, loaded, draw]);
+  }, [project, captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
 
   const ensureAudio = (): AudioKit => {
     if (kitRef.current) return kitRef.current;
@@ -142,7 +159,10 @@ export default function ShortsStudioPage() {
       if (info && info.index !== lastScene) {
         lastScene = info.index; setActiveId(info.scene.id);
         if (voiceRef.current && !record && !buffersRef.current.has(info.scene.id) && "speechSynthesis" in window) {
-          const u = new SpeechSynthesisUtterance(info.scene.text); u.lang = "hi-IN"; u.rate = 0.95; window.speechSynthesis.speak(u);
+          const u = new SpeechSynthesisUtterance(info.scene.text);
+          const chosen = voiceOptions.find((v) => v.voiceURI === voicePrefsRef.current.selectedVoice);
+          if (chosen) { u.voice = chosen; u.lang = chosen.lang; } else { u.lang = "hi-IN"; }
+          u.rate = voicePrefsRef.current.voiceRate; u.pitch = voicePrefsRef.current.voicePitch; window.speechSynthesis.speak(u);
         }
       }
       draw(t, amp);
@@ -286,7 +306,13 @@ export default function ShortsStudioPage() {
           {tab === "export" && (
             <div className="space-y-5 text-sm">
               <label className="flex items-center gap-3"><input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />Word-by-word captions dikhao</label>
-              <label className="flex items-center gap-3"><input type="checkbox" checked={voicePreview} onChange={(e) => setVoicePreview(e.target.checked)} />Preview me browser Hindi voice (sirf preview, export me nahi aati)</label>
+              <label className="flex items-center gap-3"><input type="checkbox" checked={voicePreview} onChange={(e) => setVoicePreview(e.target.checked)} />Preview me selected browser voice (sirf preview, export me nahi aati)</label>
+              <div className="grid gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-4 md:grid-cols-2">
+                <label className="block"><span className="label">VOICE / SPEAKER</span><select className="field" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)} disabled={!voiceOptions.length}><option value="">Default browser voice</option>{voiceOptions.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}{v.default ? " · Default" : ""}</option>)}</select><span className="mt-1 block text-xs text-zinc-500">{voiceOptions.length ? `${voiceOptions.length} browser voices detected. Hindi/English options device ke hisaab se vary karenge.` : "Is browser/device ne abhi speech voices provide nahi ki hain."}</span></label>
+                <label className="block"><span className="label">SPEECH RATE · {voiceRate.toFixed(2)}×</span><input className="w-full accent-fuchsia-500" type="range" min="0.7" max="1.3" step="0.05" value={voiceRate} onChange={(e) => setVoiceRate(Number(e.target.value))} /></label>
+                <label className="block"><span className="label">VOICE PITCH · {voicePitch.toFixed(2)}</span><input className="w-full accent-fuchsia-500" type="range" min="0.7" max="1.4" step="0.05" value={voicePitch} onChange={(e) => setVoicePitch(Number(e.target.value))} /></label>
+                <button type="button" onClick={() => { if (!("speechSynthesis" in window)) return; window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(active.text || "Namaste! ReelMind AI mein aapka swagat hai."); const v = voiceOptions.find((x) => x.voiceURI === selectedVoice); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "hi-IN"; u.rate = voiceRate; u.pitch = voicePitch; window.speechSynthesis.speak(u); }} className="self-end rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 px-4 py-2 text-sm font-bold hover:bg-fuchsia-500/20">▶ Test selected voice</button>
+              </div>
               <label className="block max-w-xs"><span className="label">QUALITY</span><select className="field" value={quality} onChange={(e) => setQuality(Number(e.target.value))}><option value={0.667}>720p (fast, phone-safe)</option><option value={1}>1080p (heavy)</option></select></label>
               <ol className="list-decimal space-y-1 pl-5 text-zinc-400">
                 <li>Script banao ya dialogue edit karo.</li>
