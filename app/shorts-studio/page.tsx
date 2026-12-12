@@ -389,7 +389,7 @@ export default function ShortsStudioPage() {
       if (!response.ok) throw new Error(data.error || "Image generation failed");
       const file = new File([Uint8Array.from(atob(data.image),ch=>ch.charCodeAt(0))], "reelmind-character.png", {type:data.mimeType||"image/png"});
       const artwork = await compressCharacterArtwork(file,true);
-      patchChar(selectedCharacter.id,{artwork,artworkExpressions:{}});
+      patchChar(selectedCharacter.id,{renderMode:"realistic",artwork,artworkExpressions:{}});
       setStatus("Premium artwork generated and applied. Transparent background processed; upload expression variants for mood-specific faces.");
     } catch(error) {
       setStatus(error instanceof Error ? error.message : "Premium artwork generation failed.");
@@ -616,14 +616,14 @@ export default function ShortsStudioPage() {
                     <p className="mt-2 text-[9px] leading-4 text-zinc-500">Gemini AI character ka look, colours, profession, hairstyle aur rig pose design karta hai. Neeche wala Generate Premium button image model se artwork banata hai; uploaded voice track se mouth movement drive hota hai.</p>
                   </div>
                   <div className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[.06] p-3">
-                    <p className="label">PREMIUM CHARACTER ART · PHOTOREAL / 3D LOOK</p>
-                    <p className="mb-2 text-[10px] leading-4 text-zinc-400">Transparent PNG/WebP artwork upload karo. AI image tool se full-body character ko transparent background mein banao. Same character identity maintain karne ke liye har expression mein same face, hair aur outfit rakho.</p>
+                    <p className="label">REALISTIC CHARACTER STUDIO · FREE UPLOAD</p>
+                    <p className="mb-2 text-[10px] leading-4 text-zinc-400">Apni photo ya kisi free image generator se banayi hui full-body character image upload karo. Upload aur scene preview ke liye koi paid API nahi chahiye. Transparent PNG/WebP best rahega. Same face, hair aur outfit ke saath expression images add kar sakte ho.</p>
                     <label className="block cursor-pointer rounded-lg border border-fuchsia-400/40 px-3 py-2 text-center text-[10px] font-bold text-fuchsia-100 hover:bg-fuchsia-500/10">＋ Upload Premium Character (PNG / WebP)
-                      <input type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;try{const art=await compressCharacterArtwork(file);patchChar(selectedCharacter.id,{artwork:art,artworkExpressions:{}});setStatus("Premium character artwork added. Vector look settings are preserved; upload expression variants for mood changes.");}catch{setStatus("Image process nahi hui. PNG, WebP ya JPG image try karo (max 12 MB).");}}}/>
+                      <input type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;try{const art=await compressCharacterArtwork(file);patchChar(selectedCharacter.id,{renderMode:"realistic",artwork:art,artworkExpressions:{}});setStatus("Realistic character artwork added. Vector look settings are preserved; upload expression variants for mood changes.");}catch{setStatus("Image process nahi hui. PNG, WebP ya JPG image try karo (max 12 MB).");}}}/>
                     </label>
                     <button type="button" onClick={()=>void generatePremiumArtwork()} disabled={characterAiBusy||characterPrompt.trim().length<8} className="gradient-button mt-2 w-full rounded-lg px-3 py-2.5 text-[10px] font-bold disabled:opacity-40">{characterAiBusy?"Generating artwork…":"✦ Generate Premium 3D-style Artwork"}</button>
                     <p className="mt-1 text-[9px] leading-4 text-amber-200/75">Image generation may consume Gemini API quota/billing. Requires GEMINI_API_KEY and image-model access on Vercel.</p>
-                    {selectedCharacter.artwork&&<div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-emerald-300">✓ Premium artwork active</span><button onClick={()=>patchChar(selectedCharacter.id,{artwork:undefined,artworkExpressions:undefined})} className="text-[10px] text-red-300">Remove artwork</button></div>}
+                    {selectedCharacter.artwork&&<div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-emerald-300">✓ Premium artwork active</span><button onClick={()=>patchChar(selectedCharacter.id,{renderMode:"cartoon",artwork:undefined,artworkExpressions:undefined})} className="text-[10px] text-red-300">Remove artwork</button></div>}
                     <label className="mt-3 block cursor-pointer rounded-lg border border-white/15 px-3 py-2 text-center text-[10px] hover:bg-white/5">＋ Add “{previewMood}” expression image
                       <input type="file" accept="image/png,image/webp,image/jpeg" className="hidden" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;try{const art=await compressCharacterArtwork(file);patchChar(selectedCharacter.id,{artworkExpressions:{...(selectedCharacter.artworkExpressions??{}),[previewMood]:art}});setStatus(previewMood+" expression artwork added.");}catch{setStatus("Expression image process nahi hui. PNG/WebP/JPG try karo.");}}}/>
                     </label>
