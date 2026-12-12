@@ -165,6 +165,7 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   // pose-specific arm gestures
   if (ch.defaultPose === "hands-hips") { ctx.strokeStyle = shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; for(const sx of [-1,1]) { ctx.beginPath(); ctx.moveTo(sx*145,-185+bob); ctx.quadraticCurveTo(sx*245,-95+bob,sx*125,-45+bob); ctx.stroke(); } }
   else if (ch.defaultPose === "explaining" || ch.defaultPose === "expressive") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-190+bob); ctx.quadraticCurveTo(235,-280+bob,245,-355+bob); ctx.stroke(); ctx.fillStyle=L.skin; ctx.beginPath(); ctx.arc(245,-355+bob,23,0,7); ctx.fill(); }
+  else if (ch.defaultPose === "thinking") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-185+bob); ctx.quadraticCurveTo(185,-300+bob,85,-330+bob); ctx.stroke(); }
   else if (ch.defaultPose === "shocked") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; for(const sx of [-1,1]) { ctx.beginPath(); ctx.moveTo(sx*145,-180+bob); ctx.lineTo(sx*205,-360+bob); ctx.stroke(); } }
   // torso
   ctx.beginPath();
@@ -173,6 +174,8 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   ctx.lineTo(70, -265 + bob);
   ctx.quadraticCurveTo(170, -260 + bob, 190, -170 + bob);
   ctx.lineTo(210, 60); ctx.closePath(); fillOut(ctx, L.outfit);
+  if (L.outfitStyle === "jacket" || L.outfitStyle === "uniform" || L.outfitStyle === "armor") { ctx.strokeStyle=shade(L.outfit,-35); ctx.lineWidth=12; ctx.beginPath(); ctx.moveTo(0,-250+bob); ctx.lineTo(0,55); ctx.stroke(); ctx.fillStyle=L.accent; ctx.beginPath(); ctx.moveTo(-72,-250+bob); ctx.lineTo(-12,-205+bob); ctx.lineTo(-42,-165+bob); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(72,-250+bob); ctx.lineTo(12,-205+bob); ctx.lineTo(42,-165+bob); ctx.closePath(); ctx.fill(); }
+  if (L.outfitStyle === "traditional" || L.outfitStyle === "dress") { ctx.fillStyle=L.accent; ctx.beginPath(); ctx.moveTo(-175,-160+bob); ctx.lineTo(175,-160+bob); ctx.lineTo(215,60); ctx.lineTo(-215,60); ctx.closePath(); ctx.fill(); }
   ctx.strokeStyle = L.accent; ctx.lineWidth = 12; ctx.beginPath();
   ctx.moveTo(-70, -262 + bob); ctx.quadraticCurveTo(0, -190 + bob, 70, -262 + bob); ctx.stroke();
   // neck
