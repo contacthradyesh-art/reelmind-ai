@@ -327,6 +327,29 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
           ctx.beginPath(); ctx.ellipse(0, mouthHeight * .48, mouthWidth * .48, Math.max(1, mouthHeight * .2), 0, 0, Math.PI); ctx.fill();
         }
         ctx.restore();
+      } else if (mood !== "calm") {
+        // A restrained expression cue when the portrait is not speaking.
+        ctx.save();
+        ctx.translate(0, -318);
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = "#421626";
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        if (mood === "happy") {
+          ctx.moveTo(-15, 0);
+          ctx.quadraticCurveTo(0, 9, 15, 0);
+        } else if (mood === "sad") {
+          ctx.moveTo(-15, 4);
+          ctx.quadraticCurveTo(0, -4, 15, 4);
+        } else if (mood === "angry") {
+          ctx.moveTo(-15, 3);
+          ctx.lineTo(15, 3);
+        } else {
+          ctx.ellipse(0, 1, 7, 10, 0, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+        ctx.restore();
       }
        ctx.restore();
       ctx.restore();
