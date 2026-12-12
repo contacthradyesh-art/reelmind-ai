@@ -7,6 +7,21 @@ const OUT = "#15121c";
 
 type Ctx = CanvasRenderingContext2D;
 
+const characterArtCache = new Map<string, HTMLImageElement>();
+function getCharacterArt(src: string): HTMLImageElement | null {
+  const cached = characterArtCache.get(src);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  if (typeof Image === "undefined") return null;
+  const image = new Image();
+  characterArtCache.set(src, image);
+  image.onload = () => {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("reelmind-character-art-loaded"));
+  };
+  image.onerror = () => characterArtCache.delete(src);
+  image.src = src;
+  return null;
+}
+
 const seeded = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
@@ -165,6 +180,18 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   ctx.save();
   ctx.translate(x, y); ctx.scale(scale * face, scale);
   ctx.rotate(Math.sin(t * 1.3) * 0.015 + (talking ? Math.sin(t * 4) * 0.02 : 0));
+
+  // Premium image-based character mode: transparent character artwork replaces the vector rig.
+  // Mood-specific artwork can be supplied for consistent expression changes across scenes.
+  const premiumArt = ch.artworkExpressions?.[mood] || ch.artwork;
+  if (premiumArt) {
+    const image = getCharacterArt(premiumArt);
+    if (image) {
+      ctx.drawImage(image, -260, -710, 520, 790);
+      ctx.restore();
+      return;
+    }
+  }
 
   // Soft contact shadow grounds the character instead of the flat sticker look.
   softShadow(ctx, 0, 48, 220, 22, "rgba(0,0,0,.22)");
