@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { drawCharacter, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
 import { buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
+import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
 import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene } from "../../lib/shorts/types";
 
 const KEY = "reelmind-shorts-v1";
@@ -154,7 +155,7 @@ export default function ShortsStudioPage() {
   const [showPresetLibrary, setShowPresetLibrary] = useState(false);
   const [presetFilter, setPresetFilter] = useState("All");
   const [characterPrompt, setCharacterPrompt] = useState("");
-  const [characterAiBusy, setCharacterAiBusy] = useState(false);
+  const [characterAiBusy, setCharacterAiBusy] = useState(false);\n  const [backgroundSearch, setBackgroundSearch] = useState("");\n  const [backgroundCategory, setBackgroundCategory] = useState("All");
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
@@ -177,7 +178,7 @@ export default function ShortsStudioPage() {
   const total = totalDuration(project);
   const active = project.scenes.find((s) => s.id === activeId) ?? project.scenes[0];
   const selectedCharacter = project.characters.find((c) => c.id === selectedCharacterId) ?? project.characters[0];
-  const presetCategories = ["All","Students","Professions","Family","Creative","Fantasy","Animals"];
+  const presetCategories = ["All","Students","Professions","Family","Creative","Fantasy","Animals"];\n  const backgroundCategories = ["All", ...Array.from(new Set(BACKGROUND_PRESETS.map((item) => item.category)))];\n  const visibleBackgrounds = BACKGROUND_PRESETS.filter((item) => (backgroundCategory === "All" || item.category === backgroundCategory) && (item.name.toLowerCase().includes(backgroundSearch.toLowerCase()) || item.category.toLowerCase().includes(backgroundSearch.toLowerCase())));
 
   const draw = useCallback((t: number, amp?: number) => {
     const c = canvasRef.current; const ctx = c?.getContext("2d");
@@ -542,6 +543,28 @@ export default function ShortsStudioPage() {
                 <Select label="BACKGROUND" value={active.bg} options={BGS} onChange={(v) => patchScene(active.id, { bg: v })} />
                 <Select label="EFFECT" value={active.fx} options={FXS} onChange={(v) => patchScene(active.id, { fx: v })} />
                 <Select label="CAMERA" value={active.camera} options={CAMERAS} onChange={(v) => patchScene(active.id, { camera: v })} />
+              </div>
+              <div className="rounded-2xl border border-fuchsia-400/20 bg-fuchsia-500/[.04] p-3">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div><p className="text-xs font-extrabold tracking-wide">150+ CINEMATIC BACKGROUNDS</p><p className="text-[10px] text-zinc-400">15 categories · choose a scene background for this shot</p></div>
+                  <span className="rounded-full border border-fuchsia-400/30 px-2 py-1 text-[10px] text-fuchsia-200">{visibleBackgrounds.length} results</span>
+                </div>
+                <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]">
+                  <input className="field" value={backgroundSearch} onChange={e=>setBackgroundSearch(e.target.value)} placeholder="Search backgrounds..." />
+                  <select className="field" value={backgroundCategory} onChange={e=>setBackgroundCategory(e.target.value)}>{backgroundCategories.map(cat=><option key={cat} value={cat}>{cat}</option>)}</select>
+                </div>
+                <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                  {visibleBackgrounds.map(item=><button key={item.id} type="button" onClick={()=>patchScene(active.id,{backgroundPresetId:item.id})} className={`overflow-hidden rounded-xl border text-left transition ${active.backgroundPresetId===item.id?"border-fuchsia-300 ring-2 ring-fuchsia-500/30":"border-white/10 hover:border-white/30"}`}>
+                    <span className="block h-12" style={{background:`linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]} 58%, ${item.colors[2]})`}} />
+                    <span className="block truncate px-2 py-1.5 text-[10px] font-semibold">{item.name}</span>
+                    <span className="block truncate px-2 pb-2 text-[9px] text-zinc-500">{item.category}</span>
+                  </button>)}
+                </div>
+                <button type="button" onClick={()=>patchScene(active.id,{backgroundPresetId:undefined})} className="mt-2 rounded-lg border border-white/15 px-3 py-2 text-[10px]">Use classic background instead</button>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Select label="SEATING / FURNITURE" value={active.seat??"none"} options={["none","chair","bench","sofa"] as const} onChange={(v)=>patchScene(active.id,{seat:v})} />
+                <div className="self-end rounded-xl border border-white/10 bg-white/[.03] p-3 text-[10px] text-zinc-400">Choose Chair, Bench or Sofa. Both scene characters will be placed in a seated pose.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs font-bold hover:bg-white/5">🎙 Voice audio attach<input type="file" accept="audio/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void attachAudio(f); e.target.value = ""; }} /></label>
