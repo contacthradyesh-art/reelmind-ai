@@ -10,6 +10,8 @@ ReelMind AI is a browser-based vertical video editor built with Next.js App Rout
 - Create voices in ElevenLabs, download dialogue audio and attach it to the matching scene. Voice IDs are stored as project notes; the app does not call ElevenLabs or store API keys.
 - Anime Story Studio renders a motion-treated canvas from uploaded still references/backgrounds. It does not create new AI anime footage or true character lip-sync; those require an external video-generation model/provider.
 
+- **2D Shorts Studio at `/shorts-studio`**: fully in-browser 2D vector animation. Built-in cartoon characters (hair styles, colours, glasses, moods, blinking, bobbing), audio-driven lip-sync, 6 animated backgrounds, rain/stars/petals/sparkles/snow FX, push/pull/pan camera, word-by-word highlighted captions, AI Hinglish script generator (Gemini via `/api/script`, with offline template fallback), browser Hindi voice preview, autosave and 720p/1080p WebM export with audio.
+
 ## Requirements
 - Node.js 20.9 or newer
 - npm
@@ -30,9 +32,14 @@ Open `http://localhost:3000`, `/editor`, or `/anime-studio`.
 | `npm run typecheck` | Run TypeScript without emitting files |
 | `npm run build` | Create a production build |
 
+## Environment
+Optional: set `GEMINI_API_KEY` (and `GEMINI_MODEL`) in Vercel project settings to enable AI script generation. Without it the studio uses built-in templates.
+
 ## Architecture
 - `app/page.tsx`: landing page and studio links
 - `app/editor/page.tsx`: general-purpose editor
+- `app/shorts-studio/page.tsx` + `lib/shorts/*`: 2D shorts studio UI, canvas engine, script generator
+- `app/api/script/route.ts`: server-side Gemini script endpoint
 - `app/anime-studio/page.tsx`: character-driven anime storyboard and video draft studio
 - `components/editor/InteractiveCanvasOverlay.tsx`: canvas interaction overlay
 - `lib/editor/project-storage.ts`: classic editor persistence

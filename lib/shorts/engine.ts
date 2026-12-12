@@ -1,0 +1,330 @@
+import type { Bg, Character, Fx, Mood, Project } from "./types";
+
+export const VW = 1080;
+export const VH = 1920;
+const BASE_Y = 1290;
+const OUT = "#15121c";
+
+type Ctx = CanvasRenderingContext2D;
+
+const seeded = (n: number) => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const easeOutBack = (x: number) => {
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+};
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+export function sceneAt(project: Project, t: number) {
+  let start = 0;
+  for (let i = 0; i < project.scenes.length; i++) {
+    const s = project.scenes[i];
+    if (t < start + s.duration || i === project.scenes.length - 1) {
+      return { scene: s, index: i, start, local: clamp(t - start, 0, s.duration) };
+    }
+    start += s.duration;
+  }
+  return null;
+}
+export const totalDuration = (p: Project) => p.scenes.reduce((a, s) => a + s.duration, 0);
+
+/* ---------- backgrounds ---------- */
+const PALETTE: Record<Bg, [string, string, string]> = {
+  night: ["#0a0f29", "#1d2a63", "#3b2f72"],
+  sunset: ["#ffb36b", "#ff5f8a", "#5a2a8a"],
+  classroom: ["#efe3c8", "#e2d0a8", "#cdb98e"],
+  forest: ["#0f3326", "#1d6a48", "#2e8f5e"],
+  studio: ["#140f2b", "#33176a", "#6d28d9"],
+  city: ["#0b1220", "#1b2a44", "#2c3e63"],
+};
+
+function drawBg(ctx: Ctx, bg: Bg, t: number, pan: number) {
+  const [a, b, c] = PALETTE[bg];
+  const g = ctx.createLinearGradient(0, 0, 0, VH);
+  g.addColorStop(0, a); g.addColorStop(0.55, b); g.addColorStop(1, c);
+  ctx.fillStyle = g;
+  ctx.fillRect(-200, -200, VW + 400, VH + 400);
+
+  const hills = (y: number, amp: number, color: string, speed: number, f: number) => {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(-200, VH);
+    for (let x = -200; x <= VW + 200; x += 40) ctx.lineTo(x, y + Math.sin((x + pan * speed) / f) * amp);
+    ctx.lineTo(VW + 200, VH); ctx.closePath(); ctx.fill();
+  };
+
+  if (bg === "night") {
+    ctx.fillStyle = "#e8efff"; ctx.beginPath(); ctx.arc(820 - pan * 0.1, 330, 95, 0, 7); ctx.fill();
+    ctx.fillStyle = b; ctx.beginPath(); ctx.arc(860 - pan * 0.1, 305, 82, 0, 7); ctx.fill();
+    hills(1000, 60, "#101a3d", 0.3, 170); hills(1100, 50, "#0b1230", 0.6, 120);
+  } else if (bg === "sunset") {
+    ctx.fillStyle = "#fff1b8"; ctx.beginPath(); ctx.arc(540, 880 + Math.sin(t) * 4, 190, 0, 7); ctx.fill();
+    for (let i = 0; i < 4; i++) {
+      const x = ((i * 330 + t * 14 - pan * 0.2) % (VW + 500)) - 250, y = 280 + i * 130;
+      ctx.fillStyle = "rgba(255,255,255,.35)";
+      for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(x + k * 60, y + (k % 2) * 14, 90, 40, 0, 0, 7); ctx.fill(); }
+    }
+    hills(1050, 70, "#7a2c78", 0.3, 200); hills(1150, 50, "#4b1d63", 0.6, 140);
+  } else if (bg === "classroom") {
+    ctx.fillStyle = "#2f5d4a"; ctx.beginPath(); ctx.roundRect(110 - pan * 0.1, 220, 860, 460, 18); ctx.fill();
+    ctx.strokeStyle = "#8a6b3f"; ctx.lineWidth = 16; ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.font = "bold 64px Poppins, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("E = mc²   2 + 2 = 4", 540 - pan * 0.1, 470); ctx.textAlign = "left";
+    ctx.fillStyle = "#cfe8ff"; ctx.beginPath(); ctx.roundRect(780 - pan * 0.3, 760, 220, 260, 10); ctx.fill();
+    ctx.strokeStyle = "#8a6b3f"; ctx.lineWidth = 12; ctx.stroke();
+    ctx.fillStyle = "#a47c4a"; ctx.fillRect(-200, 1160, VW + 400, 220);
+  } else if (bg === "forest") {
+    for (let layer = 0; layer < 3; layer++) {
+      const col = ["#0d3a28", "#12503a", "#1a6b4a"][layer], sp = [0.2, 0.45, 0.8][layer];
+      ctx.fillStyle = col;
+      for (let i = -2; i < 9; i++) {
+        const x = i * 170 + layer * 55 - pan * sp, base = 1180 + layer * 40, h = 520 - layer * 90;
+        ctx.beginPath(); ctx.moveTo(x, base); ctx.lineTo(x + 90, base - h); ctx.lineTo(x + 180, base); ctx.closePath(); ctx.fill();
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = (seeded(i) * VW + Math.sin(t * 0.8 + i) * 40), y = 500 + seeded(i + 40) * 600;
+      ctx.fillStyle = `rgba(255,255,160,${0.3 + 0.4 * Math.abs(Math.sin(t * 2 + i))})`;
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill();
+    }
+  } else if (bg === "studio") {
+    for (let i = 0; i < 4; i++) {
+      ctx.strokeStyle = `rgba(167,139,250,${0.5 - i * 0.1})`; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(540, 700, 260 + i * 110 + Math.sin(t * 1.5 + i) * 10, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(255,255,255,.06)";
+    for (let i = 0; i < 8; i++) ctx.fillRect(i * 150 - pan * 0.3, 0, 60, VH);
+  } else {
+    for (let layer = 0; layer < 2; layer++) {
+      const sp = layer ? 0.7 : 0.35;
+      for (let i = -1; i < 9; i++) {
+        const w = 150 + seeded(i + layer * 9) * 90, h = 380 + seeded(i + 3 + layer * 5) * 420;
+        const x = i * 160 - pan * sp, base = 1250;
+        ctx.fillStyle = layer ? "#0e1627" : "#16233b"; ctx.fillRect(x, base - h, w, h);
+        for (let wy = base - h + 30; wy < base - 40; wy += 52) for (let wx = x + 20; wx < x + w - 30; wx += 44) {
+          if (seeded(wx * 0.13 + wy * 0.07 + layer) > 0.55) { ctx.fillStyle = "rgba(255,214,102,.8)"; ctx.fillRect(wx, wy, 20, 28); }
+        }
+      }
+    }
+  }
+}
+
+/* ---------- FX ---------- */
+function drawFx(ctx: Ctx, fx: Fx, t: number) {
+  if (fx === "none") return;
+  const n = fx === "rain" ? 90 : 46;
+  for (let i = 0; i < n; i++) {
+    const r1 = seeded(i), r2 = seeded(i + 100), r3 = seeded(i + 200);
+    if (fx === "stars") {
+      ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.75 * Math.abs(Math.sin(t * (1 + r3 * 2) + i))})`;
+      ctx.beginPath(); ctx.arc(r1 * VW, r2 * 900, 2 + r3 * 4, 0, 7); ctx.fill();
+    } else if (fx === "petals") {
+      const y = ((t * (60 + r3 * 90) + r2 * 2200) % 2100) - 100, x = r1 * VW + Math.sin(t * 1.4 + i) * 70;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t + i); ctx.fillStyle = "rgba(255,170,200,.85)";
+      ctx.beginPath(); ctx.ellipse(0, 0, 16, 8, 0, 0, 7); ctx.fill(); ctx.restore();
+    } else if (fx === "rain") {
+      const y = ((t * (900 + r3 * 500) + r2 * 2200) % 2100) - 100, x = r1 * (VW + 300) - 100 + y * 0.12;
+      ctx.strokeStyle = "rgba(190,215,255,.45)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 12, y + 44); ctx.stroke();
+    } else if (fx === "sparkles") {
+      const life = (t * 0.6 + r3) % 1, x = r1 * VW, y = 200 + r2 * 1000;
+      const s = Math.sin(life * Math.PI) * (10 + r3 * 16);
+      ctx.fillStyle = `rgba(255,236,150,${Math.sin(life * Math.PI)})`;
+      ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.3, y - s * 0.3); ctx.lineTo(x + s, y); ctx.lineTo(x + s * 0.3, y + s * 0.3);
+      ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.3, y + s * 0.3); ctx.lineTo(x - s, y); ctx.lineTo(x - s * 0.3, y - s * 0.3); ctx.closePath(); ctx.fill();
+    } else if (fx === "snow") {
+      const y = ((t * (50 + r3 * 80) + r2 * 2200) % 2100) - 100, x = r1 * VW + Math.sin(t + i) * 40;
+      ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(x, y, 4 + r3 * 6, 0, 7); ctx.fill();
+    }
+  }
+}
+
+/* ---------- character ---------- */
+function shade(hex: string, amt: number) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v: number) => Math.round(clamp(v + amt, 0, 255));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+function fillOut(ctx: Ctx, fill: string, lw = 7) {
+  ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.lineJoin = "round"; ctx.stroke();
+}
+
+export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, scale: number, t: number, mouth: number, mood: Mood, face: 1 | -1, talking: boolean) {
+  const L = ch.look;
+  const bob = Math.sin(t * 2.2) * 7 + (talking ? Math.abs(Math.sin(t * 9)) * 6 : 0);
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(scale * face, scale);
+  ctx.rotate(Math.sin(t * 1.3) * 0.015 + (talking ? Math.sin(t * 4) * 0.02 : 0));
+
+  // back hair
+  if (L.hairStyle === "long") {
+    ctx.beginPath(); ctx.roundRect(-190, -590 + bob, 380, 520, 150); fillOut(ctx, L.hair);
+  }
+  // torso
+  ctx.beginPath();
+  ctx.moveTo(-210, 60); ctx.lineTo(-190, -170 + bob);
+  ctx.quadraticCurveTo(-170, -260 + bob, -70, -265 + bob);
+  ctx.lineTo(70, -265 + bob);
+  ctx.quadraticCurveTo(170, -260 + bob, 190, -170 + bob);
+  ctx.lineTo(210, 60); ctx.closePath(); fillOut(ctx, L.outfit);
+  ctx.strokeStyle = L.accent; ctx.lineWidth = 12; ctx.beginPath();
+  ctx.moveTo(-70, -262 + bob); ctx.quadraticCurveTo(0, -190 + bob, 70, -262 + bob); ctx.stroke();
+  // neck
+  ctx.beginPath(); ctx.roundRect(-45, -330 + bob, 90, 90, 22); fillOut(ctx, shade(L.skin, -22));
+  // ears
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 152, -415 + bob, 26, 36, 0, 0, 7); fillOut(ctx, L.skin, 6); }
+  // head
+  ctx.beginPath(); ctx.ellipse(0, -420 + bob, 150, 165, 0, 0, 7); fillOut(ctx, L.skin);
+  // hair front
+  const hy = -420 + bob;
+  if (L.hairStyle === "short" || L.hairStyle === "long" || L.hairStyle === "bun") {
+    if (L.hairStyle === "bun") { ctx.beginPath(); ctx.arc(0, hy - 175, 52, 0, 7); fillOut(ctx, L.hair); }
+    ctx.beginPath(); ctx.moveTo(-152, hy - 20);
+    ctx.bezierCurveTo(-165, hy - 190, 165, hy - 190, 152, hy - 20);
+    ctx.bezierCurveTo(120, hy - 95, 60, hy - 120, 0, hy - 85);
+    ctx.bezierCurveTo(-60, hy - 130, -120, hy - 95, -152, hy - 20); ctx.closePath(); fillOut(ctx, L.hair);
+  } else if (L.hairStyle === "messy") {
+    ctx.beginPath(); ctx.moveTo(-155, hy - 10);
+    const pts = 9;
+    for (let i = 0; i <= pts; i++) {
+      const a = Math.PI + (i / pts) * Math.PI, r = 165 + (i % 2 ? 48 : 0) + Math.sin(t * 2 + i) * 4;
+      ctx.lineTo(Math.cos(a) * r, hy - 10 + Math.sin(a) * (r + 5));
+    }
+    ctx.lineTo(155, hy - 10); ctx.bezierCurveTo(120, hy - 85, -120, hy - 85, -155, hy - 10); ctx.closePath(); fillOut(ctx, L.hair);
+  } else {
+    ctx.beginPath(); ctx.moveTo(-155, hy - 40); ctx.bezierCurveTo(-160, hy - 200, 160, hy - 200, 155, hy - 40);
+    ctx.lineTo(-155, hy - 40); ctx.closePath(); fillOut(ctx, L.accent);
+    ctx.beginPath(); ctx.roundRect(-30, hy - 60, 230, 28, 14); fillOut(ctx, shade(L.accent, -35));
+  }
+  // eyes
+  const blinkT = t % 3.6, closed = blinkT < 0.13 ? Math.sin((blinkT / 0.13) * Math.PI) : 0;
+  const look = Math.sin(t * 0.9) * 6;
+  for (const sx of [-1, 1]) {
+    const ex = sx * 58, ey = -415 + bob;
+    const open = mood === "surprised" ? 1.2 : mood === "angry" ? 0.78 : mood === "sad" ? 0.85 : 1;
+    ctx.beginPath(); ctx.ellipse(ex, ey, 31, 38 * open * (1 - closed * 0.95), 0, 0, 7); fillOut(ctx, "#ffffff", 5);
+    if (closed < 0.6) {
+      ctx.fillStyle = "#1a1320"; ctx.beginPath(); ctx.arc(ex + 8 + look, ey + 3, 16, 0, 7); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex + 14 + look, ey - 4, 5, 0, 7); ctx.fill();
+    }
+    // brows
+    const inner = mood === "angry" ? 16 : mood === "sad" ? -16 : 0, lift = mood === "surprised" ? -22 : mood === "happy" ? -8 : 0;
+    ctx.strokeStyle = OUT; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.beginPath();
+    ctx.moveTo(ex - sx * 36, ey - 62 + lift + inner);
+    ctx.lineTo(ex + sx * 34, ey - 62 + lift - inner); ctx.stroke();
+  }
+  if (L.glasses) {
+    ctx.strokeStyle = "#0f0f14"; ctx.lineWidth = 8;
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 58, -415 + bob, 48, 48, 0, 0, 7); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(-12, -420 + bob); ctx.lineTo(12, -420 + bob); ctx.stroke();
+  }
+  // cheeks + nose
+  ctx.fillStyle = "rgba(255,120,140,.35)";
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 95, -345 + bob, 26, 15, 0, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = shade(L.skin, -60); ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, -372 + bob, 12, 0.2, Math.PI - 0.2); ctx.stroke();
+  // mouth
+  const my = -318 + bob;
+  if (mouth < 0.08) {
+    ctx.strokeStyle = OUT; ctx.lineWidth = 8; ctx.beginPath();
+    const curve = mood === "happy" ? 34 : mood === "sad" ? -22 : mood === "angry" ? -8 : mood === "surprised" ? 0 : 12;
+    ctx.moveTo(-42, my); ctx.quadraticCurveTo(0, my + curve * 1.6, 42, my); ctx.stroke();
+  } else {
+    const rx = 28 + mouth * 22, ry = 8 + mouth * 40;
+    ctx.beginPath(); ctx.ellipse(0, my + ry * 0.3, rx, ry, 0, 0, 7); fillOut(ctx, "#4a1426", 6);
+    if (mouth > 0.45) { ctx.fillStyle = "#ff7a95"; ctx.beginPath(); ctx.ellipse(0, my + ry * 0.75, rx * 0.6, ry * 0.4, 0, 0, 7); ctx.fill(); }
+  }
+  ctx.restore();
+}
+
+/* ---------- captions ---------- */
+function drawCaption(ctx: Ctx, text: string, progress: number, accent: string, panelTop: number) {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return;
+  const size = words.length > 16 ? 58 : 68;
+  ctx.font = `800 ${size}px Poppins, "Noto Sans Devanagari", sans-serif`;
+  ctx.textBaseline = "middle";
+  const maxW = VW - 150, space = ctx.measureText(" ").width;
+  const lines: { w: string; i: number; width: number }[][] = [[]];
+  let lw = 0;
+  words.forEach((w, i) => {
+    const width = ctx.measureText(w).width;
+    if (lw + width > maxW && lines[lines.length - 1].length) { lines.push([]); lw = 0; }
+    lines[lines.length - 1].push({ w, i, width }); lw += width + space;
+  });
+  const lh = size * 1.35, block = lines.length * lh;
+  let y = panelTop + (VH - panelTop) / 2 - block / 2 + lh / 2;
+  const active = Math.min(words.length - 1, Math.floor(progress * words.length));
+  for (const line of lines) {
+    const total = line.reduce((a, b) => a + b.width, 0) + space * (line.length - 1);
+    let x = (VW - total) / 2;
+    for (const it of line) {
+      ctx.lineWidth = 14; ctx.strokeStyle = "#0c0912"; ctx.lineJoin = "round"; ctx.strokeText(it.w, x, y);
+      ctx.fillStyle = it.i === active ? "#ffd23f" : it.i < active ? "#ffffff" : "rgba(255,255,255,.55)";
+      ctx.save();
+      if (it.i === active) { ctx.translate(x + it.width / 2, y); ctx.scale(1.08, 1.08); ctx.translate(-(x + it.width / 2), -y); }
+      ctx.fillText(it.w, x, y); ctx.restore();
+      x += it.width + space;
+    }
+    y += lh;
+  }
+  ctx.fillStyle = accent; ctx.fillRect(75, panelTop + 18, VW - 150, 6);
+}
+
+/* ---------- frame ---------- */
+export type FrameOpts = { amp?: number; captions: boolean; quality: number };
+
+export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOpts) {
+  const info = sceneAt(project, t);
+  ctx.setTransform(opts.quality, 0, 0, opts.quality, 0, 0);
+  ctx.clearRect(0, 0, VW, VH);
+  if (!info) { ctx.fillStyle = "#0b0a12"; ctx.fillRect(0, 0, VW, VH); return; }
+  const { scene, local } = info;
+  const p = local / Math.max(0.1, scene.duration);
+  const speaker = project.characters.find((c) => c.id === scene.speakerId) ?? project.characters[0];
+  const listener = project.characters.find((c) => c.id === scene.listenerId && c.id !== speaker?.id);
+
+  // camera
+  const cam = scene.camera;
+  const zoom = cam === "push" ? lerp(1, 1.1, p) : cam === "pull" ? lerp(1.1, 1, p) : cam === "pan" ? 1.07 : 1;
+  const pan = cam === "pan" ? lerp(-50, 50, p) : 0;
+  ctx.save();
+  ctx.translate(VW / 2, VH / 2); ctx.scale(zoom, zoom); ctx.translate(-VW / 2 + (cam === "pan" ? -pan : 0), -VH / 2);
+  drawBg(ctx, scene.bg, t, pan * 3);
+  drawFx(ctx, scene.fx, t);
+
+  const entry = easeOutBack(clamp(local / 0.55));
+  const talking = !!speaker && scene.text.trim().length > 0;
+  const pseudo = talking ? clamp((0.5 + 0.5 * Math.sin(t * 13)) * (0.55 + 0.45 * Math.sin(t * 4.7 + 1)) * 1.1) : 0;
+  const mouth = opts.amp !== undefined ? clamp(opts.amp * 3.2) : pseudo;
+
+  if (listener) {
+    drawCharacter(ctx, listener, VW * 0.8, BASE_Y + 60 + (1 - entry) * 300, 0.95, t + 1.3, 0, scene.mood === "angry" ? "calm" : scene.mood === "sad" ? "sad" : "calm", -1, false);
+  }
+  if (speaker) {
+    drawCharacter(ctx, speaker, listener ? VW * 0.36 : VW / 2, BASE_Y + (1 - entry) * 500, 1.5, t, mouth, scene.mood, 1, talking);
+  }
+  ctx.restore();
+
+  // bottom panel
+  ctx.fillStyle = "rgba(8,6,16,.97)"; ctx.fillRect(0, BASE_Y, VW, VH - BASE_Y);
+  const edge = ctx.createLinearGradient(0, BASE_Y - 60, 0, BASE_Y); edge.addColorStop(0, "rgba(8,6,16,0)"); edge.addColorStop(1, "rgba(8,6,16,.97)");
+  ctx.fillStyle = edge; ctx.fillRect(0, BASE_Y - 60, VW, 60);
+  if (opts.captions) drawCaption(ctx, scene.text, p, speaker?.look.accent ?? "#a855f7", BASE_Y);
+  // speaker tag
+  if (speaker) {
+    ctx.font = "800 38px Poppins, sans-serif"; ctx.textBaseline = "middle";
+    const w = ctx.measureText(speaker.name).width + 56;
+    ctx.fillStyle = speaker.look.accent; ctx.beginPath(); ctx.roundRect(60, BASE_Y - 70, w, 64, 32); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(speaker.name, 88, BASE_Y - 37);
+  }
+  // top progress + brand
+  const total = totalDuration(project);
+  ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(60, 70, VW - 120, 8);
+  ctx.fillStyle = "#fff"; ctx.fillRect(60, 70, (VW - 120) * clamp(t / Math.max(0.1, total)), 8);
+  ctx.font = "700 30px Poppins, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillText("ReelMind AI", 60, 120);
+  // scene fade in/out
+  const fade = Math.max(clamp(1 - local / 0.25), clamp((local - (scene.duration - 0.2)) / 0.2) * 0.6);
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, VW, VH); }
+}
