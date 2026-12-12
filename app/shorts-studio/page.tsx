@@ -586,7 +586,7 @@ export default function ShortsStudioPage() {
                     <p className="label">✦ AI CHARACTER GENERATOR</p>
                     <textarea className="field mt-2 min-h-20" maxLength={700} value={characterPrompt} onChange={e=>setCharacterPrompt(e.target.value)} placeholder="Example: 22 saal ka Indian college student, curly black hair, round glasses, olive hoodie, friendly confident personality..."/>
                     <button type="button" onClick={()=>void generateCharacterFromPrompt()} disabled={characterAiBusy||characterPrompt.trim().length<8} className="gradient-button mt-2 w-full rounded-lg px-3 py-2.5 text-[11px] font-bold disabled:opacity-40">{characterAiBusy?"Designing character…":"✦ Generate Character with AI"}</button>
-                    <p className="mt-2 text-[9px] leading-4 text-zinc-500">Gemini AI brief se character ka look, colours, profession, hairstyle aur default rig pose banata hai. AI image generation / photoreal 3D mesh ke liye separate image/3D provider integration abhi required hai.</p>
+                    <p className="mt-2 text-[9px] leading-4 text-zinc-500">Gemini AI character ka look, colours, profession, hairstyle aur rig pose design karta hai. Neeche wala Generate Premium button image model se artwork banata hai; uploaded voice track se mouth movement drive hota hai.</p>
                   </div>
                   <div className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[.06] p-3">
                     <p className="label">PREMIUM CHARACTER ART · PHOTOREAL / 3D LOOK</p>
