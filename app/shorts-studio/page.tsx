@@ -21,10 +21,17 @@ function CharacterAvatar({ character, size = "small", mood = "happy", fullBody =
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas=ref.current, ctx=canvas?.getContext("2d"); if(!canvas||!ctx)return;
-    const w=canvas.width,h=canvas.height; const g=ctx.createLinearGradient(0,0,w,h); g.addColorStop(0,"#40305d");g.addColorStop(1,"#17283d");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+    const w=canvas.width,h=canvas.height;
     const baseY=size==="large"?(fullBody?365:390):110; const scale=size==="large"?(fullBody?.47:.54):.22;
-    drawCharacter(ctx,character,w/2,baseY,scale,1.2,0,mood,1,false);
-
+    let frame=0, raf=0, start=performance.now();
+    const paint=(now:number)=>{
+      const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,"#40305d");g.addColorStop(1,"#17283d");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+      const t=(now-start)/1000;
+      drawCharacter(ctx,character,w/2,baseY,scale,t,0,mood,1,false);
+      if(size==="large") raf=requestAnimationFrame(paint);
+    };
+    paint(performance.now());
+    return ()=>{if(raf)cancelAnimationFrame(raf);};
   },[character,size,mood,fullBody]);
   return <canvas ref={ref} width={size==="large"?540:120} height={size==="large"?(fullBody?560:440):120} className="h-full w-full" aria-label={character.name}/>;
 }
