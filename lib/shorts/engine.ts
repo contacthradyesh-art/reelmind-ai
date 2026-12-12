@@ -240,8 +240,9 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
        // This keeps uploaded artwork natural without distorting facial identity.
        const breath = Math.sin(t * 2.1) * 2.2;
        const sway = Math.sin(t * 0.85) * 0.006 + (talking ? Math.sin(t * 3.1) * 0.004 : 0);
+       const headNod = Math.sin(t * (talking ? 2.8 : 1.15)) * (talking ? 1.7 : 0.8);
        ctx.save();
-       ctx.translate(Math.sin(t * 1.7) * 1.8, breath);
+       ctx.translate(Math.sin(t * 1.7) * 1.8, breath + headNod);
        ctx.rotate(sway);
       ctx.drawImage(image, -260, -710, 520, 790);
       // Natural periodic blink overlay for uploaded portrait artwork.
@@ -262,6 +263,46 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
         }
         ctx.restore();
       }
+      // Subtle gaze and expression overlays for portrait artwork.
+      // Coordinates are approximate defaults; uploaded portraits with different framing may need calibration.
+      const gazeX = Math.sin(t * 0.72) * 3.2;
+      const gazeY = Math.sin(t * 0.48 + 0.8) * 1.8;
+      if (mood !== "surprised") {
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = "#241a18";
+        for (const eyeX of [-57, 57]) {
+          ctx.beginPath();
+          ctx.arc(eyeX + gazeX, -493 + gazeY, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (mood === "angry" || mood === "sad" || mood === "happy" || mood === "surprised") {
+        ctx.save();
+        ctx.globalAlpha = 0.58;
+        ctx.strokeStyle = "#3b2825";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        for (const eyeX of [-57, 57]) {
+          ctx.beginPath();
+          if (mood === "angry") {
+            ctx.moveTo(eyeX - 22, -510);
+            ctx.lineTo(eyeX + 20, -500);
+          } else if (mood === "sad") {
+            ctx.moveTo(eyeX - 20, -504);
+            ctx.quadraticCurveTo(eyeX, -512, eyeX + 20, -504);
+          } else if (mood === "happy") {
+            ctx.moveTo(eyeX - 20, -500);
+            ctx.quadraticCurveTo(eyeX, -510, eyeX + 20, -500);
+          } else {
+            ctx.moveTo(eyeX - 19, -510);
+            ctx.quadraticCurveTo(eyeX, -516, eyeX + 19, -510);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       // Audio-reactive mouth overlay for uploaded/generated character artwork.
       // This is envelope-driven visual lip motion, not phoneme/viseme-accurate lip sync.
       if (talking) {
@@ -269,8 +310,9 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
         const syllablePulse = 0.72 + 0.28 * Math.abs(Math.sin(t * 10.5));
         const opening = energy * syllablePulse * 30;
         const rounded = Math.sin(t * 4.1) > 0.35;
-        const mouthWidth = 17 + energy * (rounded ? 3 : 13);
-        const mouthHeight = 2.5 + opening;
+        const emotionScale = mood === "surprised" ? 1.18 : mood === "angry" ? 0.9 : mood === "happy" ? 1.08 : 1;
+        const mouthWidth = (17 + energy * (rounded ? 3 : 13)) * emotionScale;
+        const mouthHeight = (2.5 + opening) * (mood === "surprised" ? 1.22 : mood === "sad" ? 0.88 : 1);
         ctx.save();
         ctx.translate(0, -318);
         // Soft lower-lip shadow gives the mouth a little depth.
@@ -284,6 +326,29 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
           ctx.fillStyle = "#df718b";
           ctx.beginPath(); ctx.ellipse(0, mouthHeight * .48, mouthWidth * .48, Math.max(1, mouthHeight * .2), 0, 0, Math.PI); ctx.fill();
         }
+        ctx.restore();
+      } else if (mood !== "calm") {
+        // A restrained expression cue when the portrait is not speaking.
+        ctx.save();
+        ctx.translate(0, -318);
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = "#421626";
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        if (mood === "happy") {
+          ctx.moveTo(-15, 0);
+          ctx.quadraticCurveTo(0, 9, 15, 0);
+        } else if (mood === "sad") {
+          ctx.moveTo(-15, 4);
+          ctx.quadraticCurveTo(0, -4, 15, 4);
+        } else if (mood === "angry") {
+          ctx.moveTo(-15, 3);
+          ctx.lineTo(15, 3);
+        } else {
+          ctx.ellipse(0, 1, 7, 10, 0, 0, Math.PI * 2);
+        }
+        ctx.stroke();
         ctx.restore();
       }
        ctx.restore();
