@@ -225,6 +225,7 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   else if (ch.defaultPose === "explaining" || ch.defaultPose === "expressive") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-190+bob); ctx.quadraticCurveTo(235,-280+bob,245,-355+bob); ctx.stroke(); ctx.fillStyle=L.skin; ctx.beginPath(); ctx.arc(245,-355+bob,23,0,7); ctx.fill(); }
   else if (ch.defaultPose === "thinking") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-185+bob); ctx.quadraticCurveTo(185,-300+bob,85,-330+bob); ctx.stroke(); }
   else if (ch.defaultPose === "shocked") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; for(const sx of [-1,1]) { ctx.beginPath(); ctx.moveTo(sx*145,-180+bob); ctx.lineTo(sx*205,-360+bob); ctx.stroke(); } }
+  else if (pose === "waving") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-190+bob); ctx.quadraticCurveTo(220,-300+bob,205+Math.sin(t*8)*22,-425+bob); ctx.stroke(); ctx.fillStyle=L.skin; ctx.beginPath(); ctx.ellipse(205+Math.sin(t*8)*22,-438+bob,25,31,-.2,0,7); ctx.fill(); }
   // Procedural 2D bone rig: articulated legs, knees and feet animate from the selected motion profile.
   const legSwing = Math.sin(t * (pose === "running" ? 10 : 5.2)) * (stride ? 48 * stride : 0);
   const legSpread = pose === "sitting" ? 42 : 0;
