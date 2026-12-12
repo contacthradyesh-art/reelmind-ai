@@ -8,7 +8,7 @@ import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, starterCharacters, starterScenes
 
 const KEY = "reelmind-shorts-v1";
 type AudioKit = { ctx: AudioContext; analyser: AnalyserNode; dest: MediaStreamAudioDestinationNode };
-type Tab = "story" | "characters" | "export";
+type Tab = "story" | "characters" | "audio" | "subtitles" | "export";
 
 function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void }) {
   return (
@@ -32,6 +32,11 @@ export default function ShortsStudioPage() {
   const [selectedVoice, setSelectedVoice] = useState("");
   const [voiceRate, setVoiceRate] = useState(0.95);
   const [voicePitch, setVoicePitch] = useState(1);
+  const [safeZone, setSafeZone] = useState(true);
+  const [loopPlayback, setLoopPlayback] = useState(false);
+  const [bgmName, setBgmName] = useState("");
+  const [sfxName, setSfxName] = useState<Record<string, string>>({});
+  const [subtitleStyle, setSubtitleStyle] = useState<"karaoke" | "bold" | "minimal">("karaoke");
   const voicePrefsRef = useRef({ selectedVoice, voiceRate, voicePitch });
   const [uiT, setUiT] = useState(0);
   const [status, setStatus] = useState("Studio ready hai. Play dabao ya script banao.");
@@ -48,6 +53,8 @@ export default function ShortsStudioPage() {
   const rafRef = useRef<number | null>(null);
   const kitRef = useRef<AudioKit | null>(null);
   const buffersRef = useRef<Map<string, AudioBuffer>>(new Map());
+  const bgmBufferRef = useRef<AudioBuffer | null>(null);
+  const sfxBuffersRef = useRef<Map<string, AudioBuffer>>(new Map());
   const sourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const ampRef = useRef(0);
@@ -117,11 +124,22 @@ export default function ShortsStudioPage() {
     const kit = ensureAudio(); await kit.ctx.resume();
     const startAt = kit.ctx.currentTime + 0.12;
     let acc = 0;
+    if (bgmBufferRef.current) {
+      const music = kit.ctx.createBufferSource(); music.buffer = bgmBufferRef.current; music.loop = loopPlayback;
+      const gain = kit.ctx.createGain(); gain.gain.value = 0.24; music.connect(gain); gain.connect(kit.analyser);
+      music.start(startAt); sourcesRef.current.push(music);
+    }
     for (const s of proj.scenes) {
       const buf = buffersRef.current.get(s.id);
       if (buf && acc + s.duration > from) {
         const src = kit.ctx.createBufferSource(); src.buffer = buf; src.connect(kit.analyser);
         src.start(startAt + Math.max(0, acc - from), Math.max(0, from - acc)); sourcesRef.current.push(src);
+      }
+      const fx = sfxBuffersRef.current.get(s.id);
+      if (fx && acc + s.duration > from) {
+        const fxSrc = kit.ctx.createBufferSource(); fxSrc.buffer = fx;
+        const fxGain = kit.ctx.createGain(); fxGain.gain.value = 0.65; fxSrc.connect(fxGain); fxGain.connect(kit.analyser);
+        fxSrc.start(startAt + Math.max(0, acc - from), Math.max(0, from - acc)); sourcesRef.current.push(fxSrc);
       }
       acc += s.duration;
     }
@@ -203,6 +221,8 @@ export default function ShortsStudioPage() {
     } catch { setStatus("Ye audio file decode nahi hui. MP3/WAV/M4A try karo."); }
   };
   const removeAudio = () => { buffersRef.current.delete(active.id); setAudioNames((n) => { const c = { ...n }; delete c[active.id]; return c; }); };
+  const attachBgm = async (file: File) => { try { const kit = ensureAudio(); bgmBufferRef.current = await kit.ctx.decodeAudioData(await file.arrayBuffer()); setBgmName(file.name); setStatus(`Background music added: ${file.name}`); } catch { setStatus("BGM decode nahi hui. MP3/WAV try karo."); } };
+  const attachSfx = async (file: File) => { try { const kit = ensureAudio(); sfxBuffersRef.current.set(active.id, await kit.ctx.decodeAudioData(await file.arrayBuffer())); setSfxName(n => ({ ...n, [active.id]: file.name })); setStatus(`SFX added: ${file.name}`); } catch { setStatus("SFX decode nahi hui. MP3/WAV try karo."); } };
 
   const makeScript = async () => {
     if (!topic.trim()) { setStatus("Pehle topic likho."); return; }
@@ -227,8 +247,8 @@ export default function ShortsStudioPage() {
       </nav>
       <div className="mx-auto grid max-w-7xl gap-6 px-4 pb-20 lg:grid-cols-[380px_1fr]">
         <section className="glass h-fit rounded-3xl p-4 lg:sticky lg:top-4">
-          <div className="mb-3 flex items-center justify-between text-xs text-zinc-400"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span>9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)}</span></div>
-          <canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="mx-auto aspect-[9/16] max-h-[68vh] w-full max-w-[340px] rounded-2xl border border-white/10 bg-black shadow-2xl" />
+          <div className="mb-3 flex items-center justify-between text-xs text-zinc-400"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span className="flex items-center gap-2">9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)} <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
+          <div className="relative mx-auto w-full max-w-[340px]"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="aspect-[9/16] max-h-[68vh] w-full rounded-2xl border border-white/10 bg-black shadow-2xl" />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div>
           <input type="range" min={0} max={total} step={0.05} value={Math.min(uiT, total)} aria-label="Timeline" className="mt-4 w-full accent-fuchsia-500"
             onChange={(e) => { if (playingRef.current) stopPlayback(); const v = Number(e.target.value); tRef.current = v; setUiT(v); const i = sceneAt(project, v); if (i) setActiveId(i.scene.id); draw(v); }} />
           <div className="mt-1 flex justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><span>{fmt(total)}</span></div>
@@ -241,7 +261,7 @@ export default function ShortsStudioPage() {
 
         <section className="glass rounded-3xl p-4 md:p-6">
           <div className="mb-5 flex gap-2 overflow-x-auto">
-            {(["story", "characters", "export"] as Tab[]).map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-5 py-2 text-sm font-bold capitalize ${tab === t ? "gradient-button" : "border border-white/15 text-zinc-300"}`}>{t}</button>)}
+            {(["story", "characters", "audio", "subtitles", "export"] as Tab[]).map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-5 py-2 text-sm font-bold capitalize ${tab === t ? "gradient-button" : "border border-white/15 text-zinc-300"}`}>{t}</button>)}
           </div>
 
           {tab === "story" && (
@@ -303,6 +323,28 @@ export default function ShortsStudioPage() {
             </div>
           )}
 
+          {tab === "audio" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-violet-400/20 bg-violet-500/[.06] p-4">
+                <p className="label">SCENE VOICEOVER · {active.title}</p>
+                <p className="mb-3 text-xs text-zinc-400">MP3/WAV/M4A voiceover attach karo. Audio playback aur export ke mix mein include hogi; waveform aur mouth movement audio level se drive honge.</p>
+                <div className="flex flex-wrap gap-2"><label className="cursor-pointer rounded-xl border border-fuchsia-400/40 px-4 py-2 text-xs">＋ Attach Voiceover<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachAudio(f);e.target.value="";}}/></label>{audioNames[active.id]&&<><span className="self-center text-xs text-violet-200">♫ {audioNames[active.id]}</span><button onClick={removeAudio} className="text-xs text-red-300">Remove</button></>}</div>
+                <div className="mt-4 flex h-12 items-center gap-[3px] overflow-hidden rounded-lg bg-black/30 px-3">{Array.from({length:90},(_,i)=><i key={i} className="w-1 shrink-0 rounded-full bg-violet-400/70" style={{height:`${8+((i*17)%34)}px`}}/>)}</div>
+              </div>
+              <div className="rounded-2xl border border-white/10 p-4"><p className="label">BACKGROUND MUSIC</p><p className="mb-3 text-xs text-zinc-400">{bgmName||"No BGM attached"} · Entire short ke neeche chalega.</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">＋ Add BGM<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachBgm(f);e.target.value="";}}/></label><button onClick={()=>{bgmBufferRef.current=null;setBgmName("");}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove BGM</button></div></div>
+              <div className="rounded-2xl border border-white/10 p-4"><p className="label">SOUND EFFECT · SELECTED SCENE</p><p className="mb-3 text-xs text-zinc-400">{sfxName[active.id]||"No SFX on this scene"}</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">✦ Add SFX<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachSfx(f);e.target.value="";}}/></label><button onClick={()=>{sfxBuffersRef.current.delete(active.id);setSfxName(n=>{const x={...n};delete x[active.id];return x;});}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove</button></div></div>
+              <label className="flex items-center gap-3 text-xs"><input type="checkbox" checked={loopPlayback} onChange={e=>setLoopPlayback(e.target.checked)}/>Loop playback and background music</label>
+              <p className="text-xs text-zinc-500">Audio tracks are mixed into the WebM export. Voice preview from the browser is not embedded in the exported file.</p>
+            </div>
+          )}
+          {tab === "subtitles" && (
+            <div className="space-y-4"><p className="text-sm font-bold">Subtitles & Captions</p>
+              <label className="flex items-center gap-3 text-xs"><input type="checkbox" checked={captions} onChange={e=>setCaptions(e.target.checked)}/>Show subtitles in preview and export</label>
+              <label className="block max-w-sm"><span className="label">CAPTION STYLE</span><select className="field" value={subtitleStyle} onChange={e=>setSubtitleStyle(e.target.value as typeof subtitleStyle)}><option value="karaoke">Karaoke word highlight</option><option value="bold">Bold captions</option><option value="minimal">Minimal captions</option></select></label>
+              <div className="rounded-xl border border-white/10 bg-black/20 p-5 text-center"><span className="text-[10px] text-zinc-500">PREVIEW</span><p className="mt-4 text-lg font-extrabold">{active.text.split(/\s+/).slice(0,8).map((w,i)=><span key={i} className={subtitleStyle==="karaoke"&&i===2?"rounded bg-fuchsia-600 px-1":" "}>{w} </span>)}</p></div>
+              <p className="text-xs text-zinc-500">Current renderer supports animated word-by-word highlight. Style selection is a preview preference; the existing canvas caption renderer remains unchanged.</p>
+            </div>
+          )}
           {tab === "export" && (
             <div className="space-y-5 text-sm">
               <label className="flex items-center gap-3"><input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />Word-by-word captions dikhao</label>
@@ -324,6 +366,17 @@ export default function ShortsStudioPage() {
           )}
         </section>
       </div>
+      <section className="mx-auto mb-8 w-full max-w-7xl px-4">
+        <div className="glass overflow-hidden rounded-2xl p-4">
+          <div className="mb-3 flex items-center justify-between"><b className="text-xs tracking-wider">TIMELINE</b><button onClick={addScene} className="rounded-lg border border-white/15 px-3 py-1 text-xs">＋ Add Scene</button></div>
+          <div className="space-y-2 overflow-x-auto">
+            <div className="flex min-w-[600px] items-stretch gap-2"><span className="w-24 shrink-0 self-center text-[10px] text-zinc-500">VISUALS</span>{project.scenes.map((s,i)=><button key={s.id} onClick={()=>selectScene(s)} style={{flex:Math.max(.5,s.duration)}} className={`min-w-0 rounded-lg border p-2 text-left text-[10px] ${s.id===active.id?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10 bg-white/[.03]"}`}>Scene {i+1}: {s.title}<div className="text-zinc-500">{s.duration}s</div></button>)}</div>
+            <div className="flex min-w-[600px] items-stretch gap-2"><span className="w-24 shrink-0 self-center text-[10px] text-zinc-500">SUBTITLES</span>{project.scenes.map(s=><div key={s.id} style={{flex:Math.max(.5,s.duration)}} className="min-w-0 truncate rounded-lg border border-sky-400/20 bg-sky-500/10 p-2 text-[9px] text-sky-100">{s.text}</div>)}</div>
+            <div className="flex min-w-[600px] items-stretch gap-2"><span className="w-24 shrink-0 self-center text-[10px] text-zinc-500">VOICEOVER</span>{project.scenes.map(s=><div key={s.id} style={{flex:Math.max(.5,s.duration)}} className="min-w-0 rounded-lg border border-violet-400/20 bg-violet-500/10 p-2 text-[9px] text-violet-100">{audioNames[s.id]||"＋ Add voiceover"}</div>)}</div>
+            <div className="flex min-w-[600px] items-center gap-2"><span className="w-24 shrink-0 text-[10px] text-zinc-500">BGM & SFX</span><div className="w-full rounded-lg border border-cyan-400/20 bg-cyan-500/10 p-2 text-[9px] text-cyan-100">♫ {bgmName||"No BGM"} · ✦ {Object.values(sfxName).join(", ")||"No SFX"}</div></div>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }
