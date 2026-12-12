@@ -10,7 +10,7 @@ ReelMind AI is a browser-based vertical video editor built with Next.js App Rout
 - Create voices in ElevenLabs, download dialogue audio and attach it to the matching scene. Voice IDs are stored as project notes; the app does not call ElevenLabs or store API keys.
 - Anime Story Studio renders a motion-treated canvas from uploaded still references/backgrounds. It does not create new AI anime footage or true character lip-sync; those require an external video-generation model/provider.
 
-- **2D Shorts Studio at `/shorts-studio`**: fully in-browser 2D vector animation. Built-in cartoon characters (hair styles, colours, glasses, moods, blinking, bobbing), audio-driven lip-sync, 6 animated backgrounds, rain/stars/petals/sparkles/snow FX, push/pull/pan camera, word-by-word highlighted captions, AI Hinglish script generator (Gemini via `/api/script`, with offline template fallback), browser Hindi voice preview, autosave and 720p/1080p WebM export with audio.
+- **2D Shorts Studio at `/shorts-studio`**: fully in-browser 2D vector animation with selectable system/browser speech voices, voice test, speech-rate and pitch controls for live preview (available voices depend on the device/browser). Built-in cartoon characters (hair styles, colours, glasses, moods, blinking, bobbing), audio-driven lip-sync, 6 animated backgrounds, rain/stars/petals/sparkles/snow FX, push/pull/pan camera, word-by-word highlighted captions, AI Hinglish script generator (Gemini via `/api/script`, with offline template fallback), browser Hindi voice preview, autosave and 720p/1080p WebM export with audio.
 
 ## Requirements
 - Node.js 20.9 or newer
