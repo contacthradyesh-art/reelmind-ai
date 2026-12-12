@@ -1,4 +1,5 @@
 import type { Bg, Character, Fx, Mood, Project } from "./types";
+import { BACKGROUND_PRESETS } from "./backgrounds";
 
 export const VW = 1080;
 export const VH = 1920;
@@ -124,6 +125,51 @@ function drawBg(ctx: Ctx, bg: Bg, t: number, pan: number) {
       }
     }
   }
+}
+
+function drawPresetBg(ctx: Ctx, presetId: string, t: number, pan: number) {
+  const preset = BACKGROUND_PRESETS.find((item) => item.id === presetId);
+  if (!preset) return false;
+  const [top, mid, floor] = preset.colors;
+  const g = ctx.createLinearGradient(0, 0, 0, VH);
+  g.addColorStop(0, top); g.addColorStop(.62, mid); g.addColorStop(1, floor);
+  ctx.fillStyle = g; ctx.fillRect(-200, -200, VW + 400, VH + 400);
+  const cat = preset.category;
+  // Layered silhouettes give every curated preset a distinct, scene-like composition.
+  if (/Nature|Weather|Travel/.test(cat)) {
+    ctx.fillStyle = "rgba(5,20,24,.24)";
+    for (let i=0;i<9;i++) { const x=i*150-100-pan*.22, h=220+(i*83)%390; ctx.beginPath(); ctx.moveTo(x,1320); ctx.lineTo(x+95,1320-h); ctx.lineTo(x+190,1320); ctx.fill(); }
+    ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(0,1160,VW,10);
+  } else if (/City|Education|Work|Entertainment|Food|Sports|Historical|Indian Culture/.test(cat)) {
+    for(let i=0;i<8;i++){const x=i*155-60-pan*.25,w=110+(i%3)*22,h=300+(i*71)%470;ctx.fillStyle=i%2?"rgba(8,15,30,.32)":"rgba(255,255,255,.12)";ctx.fillRect(x,1260-h,w,h);ctx.fillStyle="rgba(255,226,160,.5)";for(let wy=1260-h+30;wy<1220;wy+=62)for(let wx=x+18;wx<x+w-12;wx+=34)ctx.fillRect(wx,wy,14,22);}
+    ctx.fillStyle="rgba(10,12,24,.2)";ctx.fillRect(0,1260,VW,660);
+  } else if (/Fantasy|Sci-Fi/.test(cat)) {
+    for(let i=0;i<6;i++){ctx.strokeStyle=`rgba(255,255,255,${.13+i*.025})`;ctx.lineWidth=7;ctx.beginPath();ctx.arc(540,650,170+i*95+Math.sin(t+i)*8,0,Math.PI*2);ctx.stroke();}
+    ctx.fillStyle="rgba(255,255,255,.14)";for(let i=0;i<22;i++){const x=(i*173)%VW,y=180+((i*293)%900);ctx.beginPath();ctx.arc(x,y,3+(i%4),0,7);ctx.fill();}
+  } else {
+    ctx.fillStyle="rgba(255,255,255,.10)";for(let i=0;i<5;i++){ctx.beginPath();ctx.roundRect(90+i*190-pan*.1,240+i%2*80,130,700,28);ctx.fill();}
+    ctx.strokeStyle="rgba(255,255,255,.22)";ctx.lineWidth=5;ctx.strokeRect(70,160,VW-140,1450);
+  }
+  ctx.fillStyle="rgba(0,0,0,.12)";ctx.fillRect(0,1500,VW,420);
+  return true;
+}
+
+function drawSeat(ctx: Ctx, type: NonNullable<Project["scenes"][number]["seat"]>, x: number, y: number, scale: number) {
+  if(type==="none") return;
+  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+  ctx.fillStyle="rgba(0,0,0,.25)";ctx.beginPath();ctx.ellipse(0,55,245,30,0,0,7);ctx.fill();
+  const wood="#70452d",dark="#3d281f",cushion="#a86a70";
+  if(type==="chair"||type==="sofa"){
+    ctx.fillStyle=dark;ctx.fillRect(-150,-280,300,245);ctx.fillRect(-165,-70,28,150);ctx.fillRect(137,-70,28,150);
+    ctx.fillStyle=type==="sofa"?cushion:wood;ctx.beginPath();ctx.roundRect(-175,-100,350,75,22);ctx.fill();
+    ctx.fillStyle=dark;ctx.fillRect(-145,-28,24,105);ctx.fillRect(121,-28,24,105);
+    if(type==="sofa"){ctx.fillStyle=cushion;ctx.beginPath();ctx.roundRect(-158,-250,316,150,24);ctx.fill();}
+  } else {
+    ctx.fillStyle=dark;ctx.fillRect(-260,-115,520,42);ctx.fillRect(-235,-73,24,145);ctx.fillRect(211,-73,24,145);
+    ctx.fillStyle=wood;ctx.fillRect(-260,-135,520,30);
+    ctx.fillStyle=dark;ctx.fillRect(-250,-270,24,160);ctx.fillRect(226,-270,24,160);ctx.fillRect(-250,-270,500,28);
+  }
+  ctx.restore();
 }
 
 /* ---------- FX ---------- */
@@ -443,7 +489,7 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   const pan = cam === "pan" ? lerp(-50, 50, p) : 0;
   ctx.save();
   ctx.translate(VW / 2, VH / 2); ctx.scale(zoom, zoom); ctx.translate(-VW / 2 + (cam === "pan" ? -pan : 0), -VH / 2);
-  drawBg(ctx, scene.bg, t, pan * 3);
+  const hasPreset = scene.backgroundPresetId ? drawPresetBg(ctx, scene.backgroundPresetId, t, pan * 3) : false;\n  if (!hasPreset) drawBg(ctx, scene.bg, t, pan * 3);
   drawFx(ctx, scene.fx, t);
 
   const entry = easeOutBack(clamp(local / 0.55));
