@@ -412,7 +412,7 @@ export default function ShortsStudioPage() {
           )}
 
           {tab === "characters" && selectedCharacter && (
-            <div className="grid gap-4 xl:grid-cols-[245px_minmax(340px,1fr)_300px]">
+            <div className="grid gap-4 xl:grid-cols-[220px_minmax(280px,1fr)_270px]">
               <aside className="space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
                 <div><p className="text-[10px] font-bold tracking-widest text-zinc-400">SAVED CHARACTERS</p><p className="mt-1 text-sm font-bold">Your Cast ({project.characters.length}/24)</p></div>
                 <button onClick={() => addChar()} disabled={project.characters.length>=24} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold disabled:opacity-40">＋ Create New Character</button>
