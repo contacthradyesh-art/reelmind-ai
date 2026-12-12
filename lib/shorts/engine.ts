@@ -244,6 +244,24 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
        ctx.translate(Math.sin(t * 1.7) * 1.8, breath);
        ctx.rotate(sway);
       ctx.drawImage(image, -260, -710, 520, 790);
+      // Natural periodic blink overlay for uploaded portrait artwork.
+      // A short eyelid stroke is drawn over the eye line; the source image stays unchanged.
+      const blinkPhase = ((t + 0.37) % 4.15);
+      const blink = blinkPhase < 0.16 ? Math.sin((blinkPhase / 0.16) * Math.PI) : 0;
+      if (blink > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = blink * 0.92;
+        ctx.strokeStyle = "#3b2825";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        for (const eyeX of [-57, 57]) {
+          ctx.beginPath();
+          ctx.moveTo(eyeX - 21, -493);
+          ctx.quadraticCurveTo(eyeX, -480, eyeX + 21, -493);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       // Audio-envelope mouth overlay keeps uploaded/generated artwork responsive to dialogue audio.
       if (talking && mouth > 0.08) {
         const opening = clamp(mouth) * 34;
