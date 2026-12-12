@@ -155,7 +155,9 @@ export default function ShortsStudioPage() {
   const [showPresetLibrary, setShowPresetLibrary] = useState(false);
   const [presetFilter, setPresetFilter] = useState("All");
   const [characterPrompt, setCharacterPrompt] = useState("");
-  const [characterAiBusy, setCharacterAiBusy] = useState(false);\n  const [backgroundSearch, setBackgroundSearch] = useState("");\n  const [backgroundCategory, setBackgroundCategory] = useState("All");
+  const [characterAiBusy, setCharacterAiBusy] = useState(false);
+  const [backgroundSearch, setBackgroundSearch] = useState("");
+  const [backgroundCategory, setBackgroundCategory] = useState("All");
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
