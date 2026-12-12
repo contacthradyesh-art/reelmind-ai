@@ -262,13 +262,28 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
         }
         ctx.restore();
       }
-      // Audio-envelope mouth overlay keeps uploaded/generated artwork responsive to dialogue audio.
-      if (talking && mouth > 0.08) {
-        const opening = clamp(mouth) * 34;
+      // Audio-reactive mouth overlay for uploaded/generated character artwork.
+      // This is envelope-driven visual lip motion, not phoneme/viseme-accurate lip sync.
+      if (talking) {
+        const energy = clamp((mouth - 0.035) * 3.2);
+        const syllablePulse = 0.72 + 0.28 * Math.abs(Math.sin(t * 10.5));
+        const opening = energy * syllablePulse * 30;
+        const rounded = Math.sin(t * 4.1) > 0.35;
+        const mouthWidth = 17 + energy * (rounded ? 3 : 13);
+        const mouthHeight = 2.5 + opening;
         ctx.save();
+        ctx.translate(0, -318);
+        // Soft lower-lip shadow gives the mouth a little depth.
+        ctx.fillStyle = "rgba(48,18,28,.34)";
+        ctx.beginPath(); ctx.ellipse(0, 3 + mouthHeight * .42, mouthWidth + 4, 3 + mouthHeight * .25, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = "#421626";
-        ctx.beginPath(); ctx.ellipse(0,-318,18+opening*.32,4+opening,0,0,Math.PI*2); ctx.fill();
-        if (mouth > .42) { ctx.fillStyle="#ee8297"; ctx.beginPath(); ctx.ellipse(0,-318+opening*.35,10,opening*.28,0,0,Math.PI*2); ctx.fill(); }
+        ctx.beginPath(); ctx.ellipse(0, 0, mouthWidth, Math.max(1.5, mouthHeight), 0, 0, Math.PI * 2); ctx.fill();
+        if (energy > 0.38) {
+          ctx.fillStyle = "#fff0e9";
+          ctx.beginPath(); ctx.ellipse(0, -mouthHeight * .42, mouthWidth * .62, Math.max(1, mouthHeight * .2), 0, Math.PI, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#df718b";
+          ctx.beginPath(); ctx.ellipse(0, mouthHeight * .48, mouthWidth * .48, Math.max(1, mouthHeight * .2), 0, 0, Math.PI); ctx.fill();
+        }
         ctx.restore();
       }
        ctx.restore();
