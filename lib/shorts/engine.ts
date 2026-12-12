@@ -162,6 +162,10 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   if (L.hairStyle === "long") {
     ctx.beginPath(); ctx.roundRect(-190, -590 + bob, 380, 520, 150); fillOut(ctx, L.hair);
   }
+  // pose-specific arm gestures
+  if (ch.defaultPose === "hands-hips") { ctx.strokeStyle = shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; for(const sx of [-1,1]) { ctx.beginPath(); ctx.moveTo(sx*145,-185+bob); ctx.quadraticCurveTo(sx*245,-95+bob,sx*125,-45+bob); ctx.stroke(); } }
+  else if (ch.defaultPose === "explaining" || ch.defaultPose === "expressive") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-190+bob); ctx.quadraticCurveTo(235,-280+bob,245,-355+bob); ctx.stroke(); ctx.fillStyle=L.skin; ctx.beginPath(); ctx.arc(245,-355+bob,23,0,7); ctx.fill(); }
+  else if (ch.defaultPose === "shocked") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; for(const sx of [-1,1]) { ctx.beginPath(); ctx.moveTo(sx*145,-180+bob); ctx.lineTo(sx*205,-360+bob); ctx.stroke(); } }
   // torso
   ctx.beginPath();
   ctx.moveTo(-210, 60); ctx.lineTo(-190, -170 + bob);
@@ -207,6 +211,11 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
     ctx.lineTo(-155, hy - 40); ctx.closePath(); fillOut(ctx, L.accent);
     ctx.beginPath(); ctx.roundRect(-30, hy - 60, 230, 28, 14); fillOut(ctx, shade(L.accent, -35));
   }
+  if (L.accessory === "headband") { ctx.strokeStyle=L.accent; ctx.lineWidth=18; ctx.beginPath(); ctx.arc(0,hy-45,153,Math.PI*1.08,Math.PI*1.92); ctx.stroke(); }
+  if (L.accessory === "crown" || ch.kind === "royal") { ctx.fillStyle="#facc15"; ctx.strokeStyle=OUT; ctx.lineWidth=6; ctx.beginPath(); ctx.moveTo(-72,hy-145); ctx.lineTo(-52,hy-215); ctx.lineTo(-12,hy-170); ctx.lineTo(20,hy-230); ctx.lineTo(55,hy-170); ctx.lineTo(75,hy-215); ctx.lineTo(85,hy-140); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  if (L.accessory === "mask") { ctx.fillStyle="#a5f3fc"; ctx.globalAlpha=.85; ctx.beginPath(); ctx.roundRect(-90,-390+bob,180,58,18); ctx.fill(); ctx.globalAlpha=1; }
+  if (L.accessory === "earrings") { ctx.strokeStyle="#facc15"; ctx.lineWidth=8; for(const sx of [-1,1]) { ctx.beginPath(); ctx.arc(sx*160,-370+bob,12,0,7); ctx.stroke(); } }
+  if (L.accessory === "scarf") { ctx.fillStyle=L.accent; ctx.beginPath(); ctx.moveTo(-65,-270+bob); ctx.lineTo(65,-270+bob); ctx.lineTo(45,-210+bob); ctx.lineTo(-40,-210+bob); ctx.closePath(); ctx.fill(); }
   // eyes
   const blinkT = t % 3.6, closed = blinkT < 0.13 ? Math.sin((blinkT / 0.13) * Math.PI) : 0;
   const look = Math.sin(t * 0.9) * 6;
