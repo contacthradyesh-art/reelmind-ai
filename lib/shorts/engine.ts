@@ -225,10 +225,16 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   const pose = ch.defaultPose ?? "idle";
   const stride = pose === "running" ? 1.45 : pose === "walking" ? 0.72 : pose === "dancing" ? 1.05 : 0;
   const jump = pose === "jumping" ? Math.abs(Math.sin(t * 3.2)) * 72 : 0;
-  const bob = Math.sin(t * 2.2) * 5 + (talking ? Math.abs(Math.sin(t * 9)) * 4 : 0) - jump;
+  const locomotion = pose === "walking" || pose === "running" || pose === "dancing";
+  const motionRate = pose === "running" ? 10 : pose === "dancing" ? 4.2 : 5.2;
+  const motionStrength = pose === "running" ? 1.45 : pose === "dancing" ? 1.05 : pose === "walking" ? 0.72 : 0;
+  const cycle = Math.sin(t * motionRate);
+  const bob = Math.sin(t * 2.2) * 5 + (talking ? Math.abs(Math.sin(t * 9)) * 4 : 0) - jump
+    + (locomotion ? Math.abs(cycle) * (pose === "running" ? 13 : pose === "dancing" ? 9 : 5) : 0);
+  const torsoSway = pose === "dancing" ? Math.sin(t * 4.2) * 0.055 : locomotion ? cycle * 0.018 : talking ? Math.sin(t * 3.4) * 0.012 : 0;
   ctx.save();
   ctx.translate(x, y); ctx.scale(scale * face, scale);
-  ctx.rotate(Math.sin(t * 1.3) * 0.015 + (talking ? Math.sin(t * 4) * 0.02 : 0));
+  ctx.rotate(Math.sin(t * 1.3) * 0.015 + torsoSway + (talking ? Math.sin(t * 4) * 0.02 : 0));
 
   // Premium image-based character mode: transparent character artwork replaces the vector rig.
   // Mood-specific artwork can be supplied for consistent expression changes across scenes.
@@ -368,12 +374,17 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
     for (const sx of [-1, 1]) {
       ctx.save();
       ctx.lineCap = "round"; ctx.lineJoin = "round";
+      const armSwing = locomotion ? cycle * (pose === "running" ? 76 : pose === "dancing" ? 48 : 34) * -sx : talking ? Math.sin(t * 4.6 + sx) * 12 : 0;
+      const handX = sx * 190 + armSwing * 0.55;
+      const handY = 4 + bob + (pose === "dancing" ? Math.abs(Math.sin(t * 4.2 + sx)) * -30 : 0);
+      const elbowX = sx * 218 + armSwing * 0.3;
+      const elbowY = -92 + bob + (pose === "running" ? -Math.abs(cycle) * 22 : 0);
       ctx.strokeStyle = shade(L.skin, -24); ctx.lineWidth = 48;
-      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.bezierCurveTo(sx * (205 + Math.sin(t * 5 * (stride || .25) + sx) * 22), -150 + bob, sx * 218, -55 + bob, sx * 190, 4 + bob); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.quadraticCurveTo(elbowX, elbowY, handX, handY); ctx.stroke();
       ctx.strokeStyle = L.skin; ctx.lineWidth = 37;
-      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.bezierCurveTo(sx * 205, -150 + bob, sx * 218, -55, sx * 190, 4); ctx.stroke();
-      ctx.fillStyle = surface(ctx, shade(L.skin, 20), shade(L.skin, -22), sx * 170, -170 + bob, sx * 190, 18);
-      ctx.beginPath(); ctx.ellipse(sx * 190, 15, 24, 31, sx * .12, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(sx * 155, -205 + bob); ctx.quadraticCurveTo(elbowX, elbowY, handX, handY); ctx.stroke();
+      ctx.fillStyle = surface(ctx, shade(L.skin, 20), shade(L.skin, -22), handX - 20, handY - 16, handX + 20, handY + 18);
+      ctx.beginPath(); ctx.ellipse(handX, handY + 11, 24, 31, sx * .12, 0, 7); ctx.fill();
       ctx.strokeStyle = shade(L.skin, -35); ctx.lineWidth = 3;
       for (let finger = 0; finger < 3; finger++) {
         ctx.beginPath(); ctx.moveTo(sx * (178 + finger * 8), 22); ctx.quadraticCurveTo(sx * (174 + finger * 9), 37, sx * (181 + finger * 8), 42); ctx.stroke();
@@ -400,7 +411,7 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   else if (ch.defaultPose === "shocked") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=32; ctx.lineCap="round"; for(const sx of [-1,1]) { ctx.beginPath(); ctx.moveTo(sx*145,-180+bob); ctx.lineTo(sx*205,-360+bob); ctx.stroke(); } }
   else if (pose === "waving") { ctx.strokeStyle=shade(L.skin,-12); ctx.lineWidth=34; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo(145,-190+bob); ctx.quadraticCurveTo(220,-300+bob,205+Math.sin(t*8)*22,-425+bob); ctx.stroke(); ctx.fillStyle=L.skin; ctx.beginPath(); ctx.ellipse(205+Math.sin(t*8)*22,-438+bob,25,31,-.2,0,7); ctx.fill(); }
   // Procedural 2D bone rig: articulated legs, knees and feet animate from the selected motion profile.
-  const legSwing = Math.sin(t * (pose === "running" ? 10 : 5.2)) * (stride ? 48 * stride : 0);
+  const legSwing = Math.sin(t * motionRate) * (motionStrength ? 48 * motionStrength : 0);
   for (const sx of [-1, 1]) {
     const hipX = sx * 72, kneeX = sx * (pose === "sitting" ? 128 : 76) + legSwing * (sx > 0 ? 1 : -1) * .55;
     const kneeY = pose === "sitting" ? 170 : 190 + Math.abs(legSwing) * .12;
