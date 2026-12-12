@@ -178,7 +178,16 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   // head
   ctx.beginPath(); ctx.ellipse(0, -420 + bob, 150, 165, 0, 0, 7); fillOut(ctx, L.skin);
   // hair front
-  const hy = -420 + bob;
+  if (ch.kind === "cat" || ch.kind === "dog") {
+    ctx.fillStyle = L.hair; ctx.strokeStyle = OUT; ctx.lineWidth = 7;
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      if (ch.kind === "cat") { ctx.moveTo(sx*78,-535+bob); ctx.lineTo(sx*118,-655+bob); ctx.lineTo(sx*28,-568+bob); }
+      else { ctx.ellipse(sx*145,-500+bob,42,78,sx*0.25,0,7); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+    const hy = -420 + bob;
   if (L.hairStyle === "short" || L.hairStyle === "long" || L.hairStyle === "bun") {
     if (L.hairStyle === "bun") { ctx.beginPath(); ctx.arc(0, hy - 175, 52, 0, 7); fillOut(ctx, L.hair); }
     ctx.beginPath(); ctx.moveTo(-152, hy - 20);
@@ -219,6 +228,24 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
     ctx.strokeStyle = "#0f0f14"; ctx.lineWidth = 8;
     for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * 58, -415 + bob, 48, 48, 0, 0, 7); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(-12, -420 + bob); ctx.lineTo(12, -420 + bob); ctx.stroke();
+  }
+  if (["grandfather","farmer","police","villain"].includes(ch.kind ?? "")) {
+    ctx.fillStyle = ch.kind === "villain" ? "#21131f" : "#5b4639";
+    ctx.beginPath(); ctx.ellipse(-25,-316+bob,28,12,0.15,0,7); ctx.ellipse(25,-316+bob,28,12,-0.15,0,7); ctx.fill();
+  }
+  if (ch.kind === "doctor") {
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-85,-255+bob); ctx.quadraticCurveTo(-125,-110+bob,0,-120+bob); ctx.quadraticCurveTo(125,-110+bob,85,-255+bob); ctx.stroke();
+  }
+  if (ch.kind === "teacher" || ch.kind === "business" || ch.kind === "royal") {
+    ctx.fillStyle = ch.kind === "royal" ? "#facc15" : "#f8fafc";
+    ctx.beginPath(); ctx.moveTo(-24,-255+bob); ctx.lineTo(0,-190+bob); ctx.lineTo(24,-255+bob); ctx.closePath(); ctx.fill();
+  }
+  if (ch.kind === "robot") {
+    ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(0,-590+bob); ctx.lineTo(0,-625+bob); ctx.stroke();
+    ctx.fillStyle = "#22d3ee"; ctx.beginPath(); ctx.arc(0,-635+bob,13,0,7); ctx.fill();
+  }
+  if (ch.kind === "astronaut") {
+    ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 16; ctx.beginPath(); ctx.ellipse(0,-420+bob,177,194,0,0,7); ctx.stroke();
   }
   // cheeks + nose
   ctx.fillStyle = "rgba(255,120,140,.35)";
