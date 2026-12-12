@@ -163,6 +163,7 @@ export default function ShortsStudioPage() {
     const loop = () => {
       const t = Math.max(from, from + (kit.ctx.currentTime - startAt));
       if (t >= end) {
+        if (loopPlayback && !record) { stopPlayback(); tRef.current = 0; setUiT(0); void startPlayback(0, false); return; }
         tRef.current = Math.max(0, end - 0.01); draw(tRef.current); setUiT(tRef.current);
         stopPlayback(); if (rec && rec.state !== "inactive") rec.stop(); return;
       }
