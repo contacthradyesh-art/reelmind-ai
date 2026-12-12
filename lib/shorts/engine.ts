@@ -501,7 +501,8 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   const pan = cam === "pan" ? lerp(-50, 50, p) : 0;
   ctx.save();
   ctx.translate(VW / 2, VH / 2); ctx.scale(zoom, zoom); ctx.translate(-VW / 2 + (cam === "pan" ? -pan : 0), -VH / 2);
-  const hasPreset = scene.backgroundPresetId ? drawPresetBg(ctx, scene.backgroundPresetId, t, pan * 3) : false;\n  if (!hasPreset) drawBg(ctx, scene.bg, t, pan * 3);
+  const hasPreset = scene.backgroundPresetId ? drawPresetBg(ctx, scene.backgroundPresetId, t, pan * 3) : false;
+  if (!hasPreset) drawBg(ctx, scene.bg, t, pan * 3);
   drawFx(ctx, scene.fx, t);
 
   const entry = easeOutBack(clamp(local / 0.55));
