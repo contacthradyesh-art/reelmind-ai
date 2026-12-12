@@ -29,6 +29,8 @@ export type Scene = {
   bg: Bg;
   fx: Fx;
   camera: Camera;
+  backgroundPresetId?: string;
+  seat?: "none" | "chair" | "bench" | "sofa";
 };
 
 export type Project = { characters: Character[]; scenes: Scene[] };
