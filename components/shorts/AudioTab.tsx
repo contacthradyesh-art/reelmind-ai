@@ -6,7 +6,7 @@ export const AI_VOICES = ["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "
 
 type Props = {
   scenes: Scene[]; nameOf: (id: string) => string; activeId: string; onSelect: (s: Scene) => void;
-  audioNames: Record<string, string>; peaks: Record<string, number[]>;
+  audioNames: Record<string, string>; audioSources: Record<string, string>; peaks: Record<string, number[]>;
   recordingId: string | null; micMessage: string;
   onRecord: (id: string) => void; onStop: () => void; onAttach: (f: File, id: string) => void; onRemove: (id: string) => void;
   onPreview: (s: Scene) => void; onGenerate: (id: string) => void; onGenerateAll: () => void; genBusy: string | null;
@@ -39,7 +39,7 @@ export default function AudioTab(p: Props) {
 
       <div className="space-y-2">
         {p.scenes.map((s, i) => {
-          const has = !!p.audioNames[s.id]; const pk = p.peaks[s.id]; const rec = p.recordingId === s.id;
+          const has = !!p.audioNames[s.id]; const pk = p.peaks[s.id]; const rec = p.recordingId === s.id; const source = p.audioSources[s.id] || "Uploaded audio";
           return (
             <div key={s.id} className={`rounded-xl border p-3 ${s.id === p.activeId ? "border-fuchsia-400/60 bg-fuchsia-500/[.06]" : "border-white/10 bg-white/[.025]"}`}>
               <button onClick={() => p.onSelect(s)} className="block w-full text-left">
@@ -47,9 +47,9 @@ export default function AudioTab(p: Props) {
                 <span className="mt-1 line-clamp-2 block text-xs text-zinc-300">{s.text}</span>
               </button>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${has ? "bg-emerald-500/20 text-emerald-200" : "bg-red-500/15 text-red-200"}`}>{has ? "✓ voice ready" : "✕ voice missing"}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${has ? "bg-emerald-500/20 text-emerald-200" : "bg-red-500/15 text-red-200"}`}>{has ? `✓ ${source}` : "✕ voice missing"}</span>
                 {has && <span className="flex h-6 items-center gap-px overflow-hidden rounded bg-black/30 px-1">{(pk ?? Array.from({ length: 40 }, () => 0.3)).slice(0, 60).map((v, k) => <i key={k} className="w-[2px] shrink-0 rounded bg-violet-300/80" style={{ height: `${Math.max(2, v * 18)}px` }} />)}</span>}
-                {has && <span className="max-w-[140px] truncate text-[10px] text-zinc-500">{p.audioNames[s.id]}</span>}
+                {has && <span className="max-w-[180px] truncate text-[10px] text-zinc-500" title={p.audioNames[s.id]}>{p.audioNames[s.id]}</span>}
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {rec ? <button onClick={p.onStop} className={`${small} border-red-400/50 bg-red-500/20 text-red-100`}>■ Stop recording</button>

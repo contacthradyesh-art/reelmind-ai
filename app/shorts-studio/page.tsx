@@ -148,6 +148,7 @@ export default function ShortsStudioPage() {
   const [uiT, setUiT] = useState(0);
   const [status, setStatus] = useState("Studio ready hai. Play dabao ya script banao.");
   const [audioNames, setAudioNames] = useState<Record<string, string>>({});
+  const [audioSources, setAudioSources] = useState<Record<string, string>>({});
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [peaks, setPeaks] = useState<Record<string, number[]>>({});
   const [aiVoice, setAiVoice] = useState("Kore");
@@ -254,13 +255,13 @@ export default function ShortsStudioPage() {
     const hydrateAudio = async () => {
       try {
         const kit = ensureAudio();
-        const names: Record<string, string> = {}; const pk: Record<string, number[]> = {};
+        const names: Record<string, string> = {}; const sources: Record<string, string> = {}; const pk: Record<string, number[]> = {};
         for (const scene of projectRef.current.scenes) {
           const stored = await readAudioAsset(`voice:${scene.id}`);
           if (stored) {
             const buffer = await kit.ctx.decodeAudioData(await stored.blob.arrayBuffer());
             if (cancelled) return;
-            buffersRef.current.set(scene.id, buffer); names[scene.id] = stored.name; pk[scene.id] = peaksOf(buffer);
+            buffersRef.current.set(scene.id, buffer); names[scene.id] = stored.name; sources[scene.id] = stored.name.startsWith("ai-voice-") ? "Gemini · " + (JSON.parse(localStorage.getItem(KEY) || "{}").audioSources?.[scene.id] || "AI Voice") : stored.name.startsWith("my-voice-") ? "My Voice · Recording" : "Uploaded Voice"; pk[scene.id] = peaksOf(buffer);
           }
           const sfx = await readAudioAsset(`sfx:${scene.id}`);
           if (sfx) {
@@ -276,7 +277,7 @@ export default function ShortsStudioPage() {
           if (!cancelled) setBgmName(bgm.name);
         }
         if (!cancelled) {
-          setAudioNames(names); setPeaks(pk);
+          setAudioNames(names); setAudioSources(sources); setPeaks(pk);
           if (Object.keys(names).length || bgm || Object.keys(sfxName).length) setStatus("Saved audio tracks restored from this device.");
         }
       } catch {
@@ -424,7 +425,7 @@ export default function ShortsStudioPage() {
   const togglePlay = () => { if (playingRef.current) stopPlayback(); else void startPlayback(tRef.current >= totalDuration(projectRef.current) - 0.05 ? 0 : tRef.current, false); };
   const copyAudio = async (from: string, to: string) => {
     const b = buffersRef.current.get(from);
-    if (b) { buffersRef.current.set(to, b); setAudioNames((n) => ({ ...n, [to]: n[from] })); setPeaks((pk) => ({ ...pk, [to]: pk[from] })); }
+    if (b) { buffersRef.current.set(to, b); setAudioNames((n) => ({ ...n, [to]: n[from] })); setAudioSources((n) => ({ ...n, [to]: n[from] })); setPeaks((pk) => ({ ...pk, [to]: pk[from] })); }
     const sf = sfxBuffersRef.current.get(from); if (sf) sfxBuffersRef.current.set(to, sf);
     try {
       const a = await readAudioAsset(`voice:${from}`); if (a) await saveAudioAsset(`voice:${to}`, new File([a.blob], a.name));
@@ -512,6 +513,7 @@ export default function ShortsStudioPage() {
     try {
       const kit = ensureAudio(); const buf = await kit.ctx.decodeAudioData(await file.arrayBuffer());
       buffersRef.current.set(sceneId, buf); setPeaks((pk) => ({ ...pk, [sceneId]: peaksOf(buf) })); setAudioNames((n) => ({ ...n, [sceneId]: file.name }));
+      setAudioSources((n) => ({ ...n, [sceneId]: file.name.startsWith("ai-voice-") ? `Gemini · ${aiVoice}` : file.name.startsWith("my-voice-") ? "My Voice · Recording" : "Uploaded Voice" }));
       await saveAudioAsset(`voice:${sceneId}`, file);
       patchScene(sceneId, { duration: Math.ceil((buf.duration + 0.4) * 10) / 10 });
       setStatus(`Voiceover attached: ${file.name} (${buf.duration.toFixed(1)}s). It will be included in preview and export.`);
@@ -558,7 +560,7 @@ export default function ShortsStudioPage() {
     if (micRecorderRef.current && micRecorderRef.current.state !== "inactive") micRecorderRef.current.stop();
     else { micStreamRef.current?.getTracks().forEach((track) => track.stop()); micStreamRef.current = null; setRecordingId(null); }
   };
-  const removeAudio = (id: string) => { buffersRef.current.delete(id); void deleteAudioAsset(`voice:${id}`); setAudioNames((n) => { const c = { ...n }; delete c[id]; return c; }); setPeaks((pk) => { const c = { ...pk }; delete c[id]; return c; }); };
+  const removeAudio = (id: string) => { buffersRef.current.delete(id); void deleteAudioAsset(`voice:${id}`); setAudioNames((n) => { const c = { ...n }; delete c[id]; return c; }); setAudioSources((n) => { const c = { ...n }; delete c[id]; return c; }); setPeaks((pk) => { const c = { ...pk }; delete c[id]; return c; }); };
   const attachBgm = async (file: File) => { try { const kit = ensureAudio(); bgmBufferRef.current = await kit.ctx.decodeAudioData(await file.arrayBuffer()); await saveAudioAsset("bgm", file); setBgmName(file.name); setStatus(`Background music added: ${file.name}`); } catch { setStatus("BGM decode nahi hui. MP3/WAV try karo."); } };
   const attachSfx = async (file: File) => { try { const kit = ensureAudio(); sfxBuffersRef.current.set(active.id, await kit.ctx.decodeAudioData(await file.arrayBuffer())); await saveAudioAsset(`sfx:${active.id}`, file); setSfxName(n => ({ ...n, [active.id]: file.name })); setStatus(`SFX added: ${file.name}`); } catch { setStatus("SFX decode nahi hui. MP3/WAV try karo."); } };
   const removeBgm = () => { bgmBufferRef.current = null; void deleteAudioAsset("bgm"); setBgmName(""); setStatus("Background music hata di."); };
@@ -579,7 +581,7 @@ export default function ShortsStudioPage() {
       const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: sc.text, voice: aiVoice, mood: sc.mood }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI voice nahi ban payi.");
-      await attachAudioToScene(new File([Uint8Array.from(atob(data.audio), (ch) => ch.charCodeAt(0))], `ai-voice-${sceneId}.wav`, { type: "audio/wav" }), sceneId);
+      await attachAudioToScene(new File([Uint8Array.from(atob(data.audio), (ch) => ch.charCodeAt(0))], `ai-voice-${aiVoice}-${sceneId}.wav`, { type: "audio/wav" }), sceneId);
       return true;
     } catch (error) { setStatus(error instanceof Error ? error.message : "AI voice nahi ban payi."); return false; }
     finally { setGenBusy(null); }
@@ -597,7 +599,7 @@ export default function ShortsStudioPage() {
       if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const s = toScenes(d.scenes, project.characters); if (s.length) { scenes = s; setStatus("AI script ready! Ab edit karo ya play dabao."); } }
     } catch { /* fall back below */ }
     if (!scenes) { scenes = buildLocalScript(topic, style, project.characters); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
-    buffersRef.current.clear(); setAudioNames({});
+    buffersRef.current.clear(); setAudioNames({}); setAudioSources({});
     for (const scene of projectRef.current.scenes) { void deleteAudioAsset(`voice:${scene.id}`); void deleteAudioAsset(`sfx:${scene.id}`); }
     pushHistory(); setProject((p) => ({ ...p, scenes: scenes! })); setActiveId(scenes[0].id); tRef.current = 0; setUiT(0); setAiBusy(false);
   };
@@ -755,7 +757,7 @@ export default function ShortsStudioPage() {
               </aside>
             </div>
           )}{tab === "audio" && (
-            <AudioTab scenes={project.scenes} nameOf={nameOf} activeId={active.id} onSelect={selectScene} audioNames={audioNames} peaks={peaks} recordingId={recordingId} micMessage={micMessage}
+            <AudioTab scenes={project.scenes} nameOf={nameOf} activeId={active.id} onSelect={selectScene} audioNames={audioNames} audioSources={audioSources} peaks={peaks} recordingId={recordingId} micMessage={micMessage}
               onRecord={(id) => { const sc = project.scenes.find((x) => x.id === id); if (sc) selectScene(sc); void startVoiceRecording(id); }} onStop={stopVoiceRecording}
               onAttach={(f, id) => void attachAudioToScene(f, id)} onRemove={removeAudio} onPreview={previewScene} onGenerate={(id) => void generateVoice(id)} onGenerateAll={() => void generateAllVoices()} genBusy={genBusy}
               aiVoice={aiVoice} setAiVoice={setAiVoice} voiceGroups={VOICE_GROUPS} voiceFilter={voiceLanguageFilter} setVoiceFilter={(v) => setVoiceLanguageFilter(v as VoiceGroup)}
