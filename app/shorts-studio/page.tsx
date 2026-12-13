@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { drawCharacter, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
 import { buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
 import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
+import Timeline from "../../components/shorts/Timeline";
+import AudioTab from "../../components/shorts/AudioTab";
 import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene } from "../../lib/shorts/types";
 
 const KEY = "reelmind-shorts-v1";
@@ -61,6 +63,10 @@ async function compressCharacterArtwork(file: File, chromaKey = false): Promise<
   if (data.length > 1_100_000) data = canvas.toDataURL("image/webp", .68);
   if (data.length > 1_500_000) throw new Error("Image too large after compression");
   return data;
+}
+function peaksOf(b: AudioBuffer, n = 80): number[] {
+  const d = b.getChannelData(0); const step = Math.floor(d.length / n) || 1;
+  return Array.from({ length: n }, (_, i) => { let m = 0; for (let j = i * step; j < Math.min(d.length, (i + 1) * step); j += Math.max(1, Math.floor(step / 40))) m = Math.max(m, Math.abs(d[j])); return Math.min(1, m * 1.6); });
 }
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 type StoredAudioAsset = { key: string; name: string; blob: Blob };
@@ -142,7 +148,11 @@ export default function ShortsStudioPage() {
   const [uiT, setUiT] = useState(0);
   const [status, setStatus] = useState("Studio ready hai. Play dabao ya script banao.");
   const [audioNames, setAudioNames] = useState<Record<string, string>>({});
-  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [peaks, setPeaks] = useState<Record<string, number[]>>({});
+  const [aiVoice, setAiVoice] = useState("Kore");
+  const [genBusy, setGenBusy] = useState<string | null>(null);
+  const [, setHistVer] = useState(0);
   const [micMessage, setMicMessage] = useState("");
   const [topic, setTopic] = useState("");
   const [style, setStyle] = useState<ScriptStyle>("emotional");
@@ -161,7 +171,9 @@ export default function ShortsStudioPage() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
-  const optsRef = useRef({ captions, quality });
+  const optsRef = useRef({ captions, quality, captionStyle: subtitleStyle });
+  const histRef = useRef<{ undo: Project[]; redo: Project[]; last: number }>({ undo: [], redo: [], last: 0 });
+  const actionsRef = useRef({ undo: () => {}, redo: () => {}, toggle: () => {} });
   const tRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const kitRef = useRef<AudioKit | null>(null);
@@ -187,7 +199,7 @@ export default function ShortsStudioPage() {
   const draw = useCallback((t: number, amp?: number) => {
     const c = canvasRef.current; const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
-    renderFrame(ctx, projectRef.current, t, { amp, captions: optsRef.current.captions, quality: optsRef.current.quality });
+    renderFrame(ctx, projectRef.current, t, { amp, captions: optsRef.current.captions, quality: optsRef.current.quality, captionStyle: optsRef.current.captionStyle });
   }, []);
 
   useEffect(() => {
@@ -220,10 +232,10 @@ export default function ShortsStudioPage() {
   }, [draw]);
 
   useEffect(() => {
-    projectRef.current = project; optsRef.current = { captions, quality }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
+    projectRef.current = project; optsRef.current = { captions, quality, captionStyle: subtitleStyle }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
     if (loaded) { try { localStorage.setItem(KEY, JSON.stringify(project)); } catch { /* storage full */ } }
     if (!playingRef.current) draw(tRef.current);
-  }, [project, captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
+  }, [project, captions, quality, subtitleStyle, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
 
   const ensureAudio = (): AudioKit => {
     if (kitRef.current) return kitRef.current;
@@ -242,13 +254,13 @@ export default function ShortsStudioPage() {
     const hydrateAudio = async () => {
       try {
         const kit = ensureAudio();
-        const names: Record<string, string> = {};
+        const names: Record<string, string> = {}; const pk: Record<string, number[]> = {};
         for (const scene of projectRef.current.scenes) {
           const stored = await readAudioAsset(`voice:${scene.id}`);
           if (stored) {
             const buffer = await kit.ctx.decodeAudioData(await stored.blob.arrayBuffer());
             if (cancelled) return;
-            buffersRef.current.set(scene.id, buffer); names[scene.id] = stored.name;
+            buffersRef.current.set(scene.id, buffer); names[scene.id] = stored.name; pk[scene.id] = peaksOf(buffer);
           }
           const sfx = await readAudioAsset(`sfx:${scene.id}`);
           if (sfx) {
@@ -264,7 +276,7 @@ export default function ShortsStudioPage() {
           if (!cancelled) setBgmName(bgm.name);
         }
         if (!cancelled) {
-          setAudioNames(names);
+          setAudioNames(names); setPeaks(pk);
           if (Object.keys(names).length || bgm || Object.keys(sfxName).length) setStatus("Saved audio tracks restored from this device.");
         }
       } catch {
@@ -361,9 +373,41 @@ export default function ShortsStudioPage() {
   };
 
   useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); if (micRecorderRef.current && micRecorderRef.current.state !== "inactive") micRecorderRef.current.stop(); micStreamRef.current?.getTracks().forEach((track) => track.stop()); }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); if (e.shiftKey) actionsRef.current.redo(); else actionsRef.current.undo(); }
+      else if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); actionsRef.current.redo(); }
+      else if (e.code === "Space" && tag !== "BUTTON") { e.preventDefault(); actionsRef.current.toggle(); }
+    };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  const patchScene = (id: string, patch: Partial<Scene>) => setProject((p) => ({ ...p, scenes: p.scenes.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
-  const patchChar = (id: string, patch: Partial<Character>) => setProject((p) => ({ ...p, characters: p.characters.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
+  const pushHistory = (coalesce = false) => {
+    const h = histRef.current, now = Date.now();
+    if (coalesce && now - h.last < 1000) return;
+    h.last = now; h.undo.push(projectRef.current); if (h.undo.length > 60) h.undo.shift(); h.redo = []; setHistVer((v) => v + 1);
+  };
+  const applyProject = (fn: (p: Project) => Project, hist: "push" | "coalesce" | "none" = "push") => {
+    if (hist !== "none") pushHistory(hist === "coalesce");
+    const next = fn(projectRef.current); projectRef.current = next; setProject(next);
+  };
+  const undo = () => {
+    const h = histRef.current, prev = h.undo.pop(); if (!prev) return;
+    h.redo.push(projectRef.current); projectRef.current = prev; setProject(prev);
+    if (!prev.scenes.some((x) => x.id === activeId)) setActiveId(prev.scenes[0].id);
+    setHistVer((v) => v + 1); setStatus("Undo ho gaya.");
+  };
+  const redo = () => {
+    const h = histRef.current, next = h.redo.pop(); if (!next) return;
+    h.undo.push(projectRef.current); projectRef.current = next; setProject(next);
+    if (!next.scenes.some((x) => x.id === activeId)) setActiveId(next.scenes[0].id);
+    setHistVer((v) => v + 1); setStatus("Redo ho gaya.");
+  };
+  const patchScene = (id: string, patch: Partial<Scene>) => applyProject((p) => ({ ...p, scenes: p.scenes.map((s) => (s.id === id ? { ...s, ...patch } : s)) }), "coalesce");
+  const patchChar = (id: string, patch: Partial<Character>) => applyProject((p) => ({ ...p, characters: p.characters.map((c) => (c.id === id ? { ...c, ...patch } : c)) }), "coalesce");
   const patchLook = (c: Character, patch: Partial<Character["look"]>) => patchChar(c.id, { look: { ...c.look, ...patch } });
 
   const selectScene = (s: Scene) => {
@@ -372,14 +416,53 @@ export default function ShortsStudioPage() {
     let acc = 0; for (const x of projectRef.current.scenes) { if (x.id === s.id) break; acc += x.duration; }
     tRef.current = acc + Math.min(1.2, s.duration * 0.6); setUiT(tRef.current); draw(tRef.current);
   };
-  const addScene = () => {
-    const last = project.scenes[project.scenes.length - 1];
-    const s: Scene = { ...last, id: uid("s"), title: `Scene ${project.scenes.length + 1}`, text: "Yahan naya dialogue likho.", duration: 4 };
-    setProject((p) => ({ ...p, scenes: [...p.scenes, s] })); setActiveId(s.id);
+  const seek = (v: number) => {
+    if (playingRef.current) stopPlayback();
+    const t = Math.max(0, Math.min(v, Math.max(0, totalDuration(projectRef.current) - 0.01)));
+    tRef.current = t; setUiT(t); const i = sceneAt(projectRef.current, t); if (i) setActiveId(i.scene.id); draw(t);
   };
-  const dupScene = () => { const s = { ...active, id: uid("s"), title: `${active.title} copy` }; setProject((p) => { const i = p.scenes.findIndex((x) => x.id === active.id); const n = [...p.scenes]; n.splice(i + 1, 0, s); return { ...p, scenes: n }; }); setActiveId(s.id); };
-  const delScene = () => { if (project.scenes.length < 2) return; const rest = project.scenes.filter((s) => s.id !== active.id); setProject((p) => ({ ...p, scenes: rest })); setActiveId(rest[0].id); };
-  const moveScene = (d: -1 | 1) => setProject((p) => { const i = p.scenes.findIndex((s) => s.id === active.id), j = i + d; if (j < 0 || j >= p.scenes.length) return p; const n = [...p.scenes]; [n[i], n[j]] = [n[j], n[i]]; return { ...p, scenes: n }; });
+  const togglePlay = () => { if (playingRef.current) stopPlayback(); else void startPlayback(tRef.current >= totalDuration(projectRef.current) - 0.05 ? 0 : tRef.current, false); };
+  const copyAudio = async (from: string, to: string) => {
+    const b = buffersRef.current.get(from);
+    if (b) { buffersRef.current.set(to, b); setAudioNames((n) => ({ ...n, [to]: n[from] })); setPeaks((pk) => ({ ...pk, [to]: pk[from] })); }
+    const sf = sfxBuffersRef.current.get(from); if (sf) sfxBuffersRef.current.set(to, sf);
+    try {
+      const a = await readAudioAsset(`voice:${from}`); if (a) await saveAudioAsset(`voice:${to}`, new File([a.blob], a.name));
+      const f = await readAudioAsset(`sfx:${from}`); if (f) await saveAudioAsset(`sfx:${to}`, new File([f.blob], f.name));
+    } catch { /* audio copy is best-effort */ }
+  };
+  const addScene = () => {
+    const last = projectRef.current.scenes[projectRef.current.scenes.length - 1];
+    const s: Scene = { ...last, id: uid("s"), title: `Scene ${projectRef.current.scenes.length + 1}`, text: "Yahan naya dialogue likho.", duration: 4 };
+    applyProject((p) => ({ ...p, scenes: [...p.scenes, s] })); setActiveId(s.id); setStatus("Naya scene add hua. Story tab mein dialogue likho.");
+  };
+  const dupScene = () => {
+    const s = { ...active, id: uid("s"), title: `${active.title} copy` };
+    applyProject((p) => { const i = p.scenes.findIndex((x) => x.id === active.id); const n = [...p.scenes]; n.splice(i + 1, 0, s); return { ...p, scenes: n }; });
+    setActiveId(s.id); void copyAudio(active.id, s.id);
+  };
+  const delScene = () => {
+    if (projectRef.current.scenes.length < 2) return;
+    const rest = projectRef.current.scenes.filter((s) => s.id !== active.id);
+    applyProject((p) => ({ ...p, scenes: rest })); setActiveId(rest[0].id); setStatus("Scene delete hua. Galti se hua ho to Undo dabao.");
+  };
+  const moveScene = (d: -1 | 1) => applyProject((p) => { const i = p.scenes.findIndex((s) => s.id === active.id), j = i + d; if (j < 0 || j >= p.scenes.length) return p; const n = [...p.scenes]; [n[i], n[j]] = [n[j], n[i]]; return { ...p, scenes: n }; });
+  const reorderScene = (from: number, to: number) => applyProject((p) => { const n = [...p.scenes]; const [m] = n.splice(from, 1); n.splice(to, 0, m); return { ...p, scenes: n }; });
+  const resizeScene = (id: string, duration: number, first: boolean) => {
+    if (first) pushHistory();
+    applyProject((p) => ({ ...p, scenes: p.scenes.map((s) => (s.id === id ? { ...s, duration } : s)) }), "none");
+  };
+  const splitScene = () => {
+    const info = sceneAt(projectRef.current, tRef.current); if (!info) return;
+    const s = info.scene;
+    if (buffersRef.current.has(s.id)) { setStatus("Voiceover wale scene ko split nahi kar sakte. Pehle voiceover hatao."); return; }
+    if (info.local < 1 || s.duration - info.local < 1) { setStatus("Playhead ko scene ke beech mein rakho (kinaron se kam se kam 1 second door)."); return; }
+    const words = s.text.split(/\s+/).filter(Boolean);
+    const k = Math.max(1, Math.min(Math.max(1, words.length - 1), Math.round((words.length * info.local) / s.duration)));
+    const a: Scene = { ...s, duration: Math.round(info.local * 10) / 10, text: words.slice(0, k).join(" ") };
+    const b: Scene = { ...s, id: uid("s"), title: `${s.title} 2`, duration: Math.round((s.duration - info.local) * 10) / 10, text: words.slice(k).join(" ") };
+    applyProject((p) => ({ ...p, scenes: p.scenes.flatMap((x) => (x.id === s.id ? [a, b] : [x])) })); setActiveId(b.id); setStatus("Scene do hisson mein split ho gaya.");
+  };
   const generatePremiumArtwork = async () => {
     if (characterPrompt.trim().length < 8 || characterAiBusy) return;
     setCharacterAiBusy(true); setStatus("Premium character artwork generate ho raha hai. Ismein thoda samay lag sakta hai...");
@@ -428,7 +511,7 @@ export default function ShortsStudioPage() {
   const attachAudioToScene = async (file: File, sceneId: string) => {
     try {
       const kit = ensureAudio(); const buf = await kit.ctx.decodeAudioData(await file.arrayBuffer());
-      buffersRef.current.set(sceneId, buf); setAudioNames((n) => ({ ...n, [sceneId]: file.name }));
+      buffersRef.current.set(sceneId, buf); setPeaks((pk) => ({ ...pk, [sceneId]: peaksOf(buf) })); setAudioNames((n) => ({ ...n, [sceneId]: file.name }));
       await saveAudioAsset(`voice:${sceneId}`, file);
       patchScene(sceneId, { duration: Math.ceil((buf.duration + 0.4) * 10) / 10 });
       setStatus(`Voiceover attached: ${file.name} (${buf.duration.toFixed(1)}s). It will be included in preview and export.`);
@@ -436,13 +519,12 @@ export default function ShortsStudioPage() {
   };
   const attachAudio = (file: File) => attachAudioToScene(file, active.id);
 
-  const startVoiceRecording = async () => {
+  const startVoiceRecording = async (sceneId: string) => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setMicMessage("Is browser mein microphone recording supported nahi hai. Chrome/Edge ka latest version try karo.");
       return;
     }
     try {
-      const sceneId = active.id;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       micStreamRef.current = stream;
       const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find((m) => MediaRecorder.isTypeSupported(m));
@@ -453,7 +535,7 @@ export default function ShortsStudioPage() {
       recorder.onstop = () => {
         stream.getTracks().forEach((track) => track.stop());
         micStreamRef.current = null;
-        setIsRecordingVoice(false);
+        setRecordingId(null);
         const type = recorder.mimeType || "audio/webm";
         const blob = new Blob(micChunksRef.current, { type });
         micChunksRef.current = [];
@@ -465,7 +547,7 @@ export default function ShortsStudioPage() {
       };
       micRecorderRef.current = recorder;
       recorder.start(250);
-      setIsRecordingVoice(true);
+      setRecordingId(sceneId);
       setMicMessage("Recording… apna dialogue bolo. Stop dabane par audio scene se attach ho jayegi.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Microphone permission nahi mili.";
@@ -474,11 +556,38 @@ export default function ShortsStudioPage() {
   };
   const stopVoiceRecording = () => {
     if (micRecorderRef.current && micRecorderRef.current.state !== "inactive") micRecorderRef.current.stop();
-    else { micStreamRef.current?.getTracks().forEach((track) => track.stop()); micStreamRef.current = null; setIsRecordingVoice(false); }
+    else { micStreamRef.current?.getTracks().forEach((track) => track.stop()); micStreamRef.current = null; setRecordingId(null); }
   };
-  const removeAudio = () => { buffersRef.current.delete(active.id); void deleteAudioAsset(`voice:${active.id}`); setAudioNames((n) => { const c = { ...n }; delete c[active.id]; return c; }); };
+  const removeAudio = (id: string) => { buffersRef.current.delete(id); void deleteAudioAsset(`voice:${id}`); setAudioNames((n) => { const c = { ...n }; delete c[id]; return c; }); setPeaks((pk) => { const c = { ...pk }; delete c[id]; return c; }); };
   const attachBgm = async (file: File) => { try { const kit = ensureAudio(); bgmBufferRef.current = await kit.ctx.decodeAudioData(await file.arrayBuffer()); await saveAudioAsset("bgm", file); setBgmName(file.name); setStatus(`Background music added: ${file.name}`); } catch { setStatus("BGM decode nahi hui. MP3/WAV try karo."); } };
   const attachSfx = async (file: File) => { try { const kit = ensureAudio(); sfxBuffersRef.current.set(active.id, await kit.ctx.decodeAudioData(await file.arrayBuffer())); await saveAudioAsset(`sfx:${active.id}`, file); setSfxName(n => ({ ...n, [active.id]: file.name })); setStatus(`SFX added: ${file.name}`); } catch { setStatus("SFX decode nahi hui. MP3/WAV try karo."); } };
+  const removeBgm = () => { bgmBufferRef.current = null; void deleteAudioAsset("bgm"); setBgmName(""); setStatus("Background music hata di."); };
+  const previewScene = (sc: Scene) => {
+    const buf = buffersRef.current.get(sc.id);
+    if (buf) { const kit = ensureAudio(); void kit.ctx.resume(); const src = kit.ctx.createBufferSource(); src.buffer = buf; src.connect(kit.analyser); src.start(); sourcesRef.current.push(src); return; }
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const sp = projectRef.current.characters.find((c) => c.id === sc.speakerId);
+    const v = voiceOptions.find((x) => x.voiceURI === sp?.voiceURI) ?? voiceOptions.find((x) => x.voiceURI === selectedVoice);
+    const u = new SpeechSynthesisUtterance(sc.text); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "hi-IN";
+    u.rate = sp?.voiceRate ?? voiceRate; u.pitch = sp?.voicePitch ?? voicePitch; window.speechSynthesis.speak(u);
+  };
+  const generateVoice = async (sceneId: string): Promise<boolean> => {
+    const sc = projectRef.current.scenes.find((x) => x.id === sceneId); if (!sc || !sc.text.trim()) return false;
+    setGenBusy(sceneId); setStatus(`"${sc.title}" ki AI voice ban rahi hai...`);
+    try {
+      const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: sc.text, voice: aiVoice, mood: sc.mood }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "AI voice nahi ban payi.");
+      await attachAudioToScene(new File([Uint8Array.from(atob(data.audio), (ch) => ch.charCodeAt(0))], `ai-voice-${sceneId}.wav`, { type: "audio/wav" }), sceneId);
+      return true;
+    } catch (error) { setStatus(error instanceof Error ? error.message : "AI voice nahi ban payi."); return false; }
+    finally { setGenBusy(null); }
+  };
+  const generateAllVoices = async () => {
+    for (const sc of projectRef.current.scenes) { if (buffersRef.current.has(sc.id)) continue; if (!(await generateVoice(sc.id))) return; }
+    setStatus("Saare scenes ki voice ready hai. Ab Export WebM dabao.");
+  };
 
   const makeScript = async () => {
     if (!topic.trim()) { setStatus("Pehle topic likho."); return; }
@@ -490,9 +599,10 @@ export default function ShortsStudioPage() {
     if (!scenes) { scenes = buildLocalScript(topic, style, project.characters); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
     buffersRef.current.clear(); setAudioNames({});
     for (const scene of projectRef.current.scenes) { void deleteAudioAsset(`voice:${scene.id}`); void deleteAudioAsset(`sfx:${scene.id}`); }
-    setProject((p) => ({ ...p, scenes: scenes! })); setActiveId(scenes[0].id); tRef.current = 0; setUiT(0); setAiBusy(false);
+    pushHistory(); setProject((p) => ({ ...p, scenes: scenes! })); setActiveId(scenes[0].id); tRef.current = 0; setUiT(0); setAiBusy(false);
   };
 
+  useEffect(() => { actionsRef.current = { undo, redo, toggle: () => { if (!exporting) togglePlay(); } }; });
   const names = project.characters.map((c) => c.id);
   const nameOf = (id: string) => project.characters.find((c) => c.id === id)?.name ?? "—";
 
@@ -507,11 +617,11 @@ export default function ShortsStudioPage() {
           <div className="mb-3 flex items-center justify-between text-xs text-zinc-400"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span className="flex items-center gap-2">9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)} <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
           <div className="relative mx-auto w-full max-w-[340px]"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="aspect-[9/16] max-h-[68vh] w-full rounded-2xl border border-white/10 bg-black shadow-2xl" />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div>
           <input type="range" min={0} max={total} step={0.05} value={Math.min(uiT, total)} aria-label="Timeline" className="mt-4 w-full accent-fuchsia-500"
-            onChange={(e) => { if (playingRef.current) stopPlayback(); const v = Number(e.target.value); tRef.current = v; setUiT(v); const i = sceneAt(project, v); if (i) setActiveId(i.scene.id); draw(v); }} />
+            onChange={(e) => seek(Number(e.target.value))} />
           <div className="mt-1 flex justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><span>{fmt(total)}</span></div>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button disabled={exporting} onClick={() => (playing ? stopPlayback() : startPlayback(tRef.current >= total - 0.05 ? 0 : tRef.current, false))} className="gradient-button rounded-xl py-3 text-sm font-bold disabled:opacity-50">{playing && !exporting ? "⏸ Pause" : "▶ Play"}</button>
-            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length){setStatus(`${missing.length} scene(s) mein voiceover missing hai. Audio tab mein har dialogue record ya attach karo; browser TTS export mein include nahi hoti.`);setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-3 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
+            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length&&!window.confirm(`${missing.length} scene(s) mein voiceover nahi hai. Bina voice ke (sirf BGM/SFX ke saath) export karna hai? Cancel dabake Audio tab mein voice add kar sakte ho.`)){setStatus("Audio tab mein record, attach ya AI voice se voice add karo.");setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-3 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
           </div>
           <p className="mt-3 text-xs leading-5 text-zinc-400">{status}</p>
         </section>
@@ -572,7 +682,7 @@ export default function ShortsStudioPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs font-bold hover:bg-white/5">🎙 Voice audio attach<input type="file" accept="audio/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void attachAudio(f); e.target.value = ""; }} /></label>
-                {audioNames[active.id] && <button onClick={removeAudio} className="rounded-xl border border-red-400/30 px-3 py-2 text-xs text-red-300">✕ {audioNames[active.id]}</button>}
+                {audioNames[active.id] && <button onClick={() => removeAudio(active.id)} className="rounded-xl border border-red-400/30 px-3 py-2 text-xs text-red-300">✕ {audioNames[active.id]}</button>}
                 <span className="mx-1 h-5 w-px bg-white/15" />
                 <button onClick={() => moveScene(-1)} className="rounded-xl border border-white/15 px-3 py-2 text-xs">↑</button>
                 <button onClick={() => moveScene(1)} className="rounded-xl border border-white/15 px-3 py-2 text-xs">↓</button>
@@ -636,52 +746,36 @@ export default function ShortsStudioPage() {
                   <div><p className="label">Outfit & Clothes</p><div className="flex flex-wrap gap-1">{([{v:"tee",l:"Casual Tee"},{v:"jacket",l:"Jacket"},{v:"traditional",l:"Traditional"},{v:"uniform",l:"Uniform"},{v:"dress",l:"Dress"},{v:"armor",l:"Hero Suit"}] as const).map(x=><button key={x.v} onClick={()=>patchLook(selectedCharacter,{outfitStyle:x.v})} className={`rounded-lg border px-2 py-1.5 text-[9px] ${selectedCharacter.look.outfitStyle===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div><div className="mt-2 flex flex-wrap gap-2">{["#a855f7","#1f2937","#dc2626","#16a34a","#0ea5e9","#f97316","#ec4899"].map(col=><button key={col} onClick={()=>patchLook(selectedCharacter,{outfit:col})} className="h-6 w-6 rounded-full border border-white/40" style={{background:col}}/>)}</div></div>
                   <div><p className="label">Accessories & Face</p><div className="grid grid-cols-3 gap-1">{([{v:"none",l:"No Accessory"},{v:"headband",l:"Headband"},{v:"earrings",l:"Earrings"},{v:"scarf",l:"Scarf"},{v:"crown",l:"Crown"},{v:"mask",l:"Mask"}] as const).map(x=><button key={x.v} onClick={()=>patchLook(selectedCharacter,{accessory:x.v})} className={`rounded-lg border px-1 py-2 text-[9px] ${(selectedCharacter.look.accessory??"none")===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div></div>
                   <div><p className="label">Skin Tone</p><div className="flex flex-wrap gap-2">{["#f4cfae","#e8b88f","#c98c65","#a96845","#70452b"].map(col=><button key={col} onClick={()=>patchLook(selectedCharacter,{skin:col})} className="h-7 w-7 rounded-full border border-white/30" style={{background:col}}/>)}</div></div>
+                  <div><p className="label">Custom Colours</p><div className="grid grid-cols-4 gap-2">{([["skin","Skin"],["hair","Hair"],["outfit","Outfit"],["accent","Accent"]] as const).map(([k,l])=><label key={k} className="block text-center text-[9px] text-zinc-400"><input type="color" value={selectedCharacter.look[k]} onChange={e=>patchLook(selectedCharacter,{[k]:e.target.value} as Partial<Character["look"]>)} className="h-9 w-full cursor-pointer rounded-lg border border-white/15 bg-transparent"/>{l}</label>)}</div></div>
                   <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={selectedCharacter.look.glasses} onChange={e=>patchLook(selectedCharacter,{glasses:e.target.checked})}/> Glasses / Chashma</label>
                 </div>}
                 {customizerTab==="voice"&&<div className="space-y-3"><p className="text-xs font-bold">AI Voice: {selectedCharacter.name}</p><label className="block"><span className="label">VOICE LANGUAGE</span><select className="field" value={voiceLanguageFilter} onChange={e=>setVoiceLanguageFilter(e.target.value as VoiceGroup)}><option value="all">All installed voices</option>{VOICE_GROUPS.map(g=><option key={g.id} value={g.id}>{g.label}</option>)}</select></label><label className="block"><span className="label">CHARACTER VOICE · DEVICE LIBRARY</span><select className="field" value={selectedCharacter.voiceURI??""} onChange={e=>patchChar(selectedCharacter.id,{voiceURI:e.target.value})}><option value="">Use Studio default voice</option>{(voiceLanguageFilter==="all"?VOICE_GROUPS:VOICE_GROUPS.filter(g=>g.id===voiceLanguageFilter)).map(group=><optgroup key={group.id} label={group.label}>{voiceOptions.filter(v=>voiceMatchesGroup(v,group.id)).map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}{v.localService?" · on-device":" · network"}</option>)}</optgroup>)}</select><span className="mt-1 block text-[10px] text-zinc-500">{voiceOptions.length} voices detected on this device. Language availability depends on Chrome/Windows installed speech voices.</span><button type="button" onClick={()=>{const list=window.speechSynthesis?.getVoices()??[];setVoiceOptions(list);setStatus(`${list.length} installed speech voices refreshed.`);}} className="mt-2 rounded-lg border border-white/15 px-3 py-2 text-[10px]">↻ Refresh device voices</button></label>{voiceLanguageFilter==="bho"&&!voiceOptions.some(v=>voiceMatchesGroup(v,"bho"))&&<p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-2 text-[10px] text-amber-200">Is device par Bhojpuri TTS voice installed nahi hai. Bhojpuri dialogue ke liye apni recording Audio tab mein record/attach karo, ya compatible Bhojpuri TTS provider connect karo.</p>}<p className="rounded-lg border border-fuchsia-400/20 bg-fuchsia-500/[.05] p-2 text-[10px] text-zinc-300">Apni real voice ko dialogue ke saath record karne ke liye Audio tab → Record My Voice use karo. Voice sample upload ko cloned TTS samajhna sahi nahi hoga.</p><label className="block"><span className="label">PITCH · {selectedCharacter.voicePitch??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".5" max="2" step=".05" value={selectedCharacter.voicePitch??1} onChange={e=>patchChar(selectedCharacter.id,{voicePitch:Number(e.target.value)})}/></label><label className="block"><span className="label">SPEED · {selectedCharacter.voiceRate??1}x</span><input className="w-full accent-fuchsia-500" type="range" min=".6" max="1.5" step=".05" value={selectedCharacter.voiceRate??1} onChange={e=>patchChar(selectedCharacter.id,{voiceRate:Number(e.target.value)})}/></label><p className="text-[10px] text-zinc-500">Browser/device ke installed voices available hain. Exported video mein actual voice lane ke liye attached voiceover zaroori hai.</p></div>}
                 {customizerTab==="poses"&&<div className="space-y-3"><p className="text-xs font-bold">Default Poses & Gestures</p><div className="grid grid-cols-2 gap-2">{([{v:"idle",l:"😐 Idle / Breathing"},{v:"explaining",l:"🗣 Explaining"},{v:"shocked",l:"😮 Shocked / Gasp"},{v:"thinking",l:"🤔 Thinking"},{v:"hands-hips",l:"🙌 Hands on Hips"},{v:"expressive",l:"😊 Expressive"},{v:"walking",l:"🚶 Walk"},{v:"running",l:"🏃 Run"},{v:"sitting",l:"🪑 Sit"},{v:"jumping",l:"⬆ Jump"},{v:"waving",l:"👋 Wave"},{v:"dancing",l:"💃 Dance"}] as const).map(x=><button key={x.v} onClick={()=>patchChar(selectedCharacter.id,{defaultPose:x.v})} className={`rounded-lg border p-2 text-[10px] ${(selectedCharacter.defaultPose??"idle")===x.v?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10"}`}>{x.l}</button>)}</div><p className="text-[10px] text-zinc-500">Pose profile is saved with this character and appears in the rig preview.</p></div>}
-                <button onClick={()=>setStatus(`${selectedCharacter.name} saved automatically and synced to this story.`)} className="gradient-button w-full rounded-lg px-2 py-2 text-[10px] font-bold">Save Character & Sync to Story</button>
+                <div className="grid grid-cols-2 gap-2"><button onClick={()=>{patchScene(active.id,{speakerId:selectedCharacter.id,listenerId:active.listenerId===selectedCharacter.id?"":active.listenerId});setStatus(`${selectedCharacter.name} ab "${active.title}" scene ka speaker hai.`);}} className="gradient-button rounded-lg px-2 py-2 text-[10px] font-bold">🎤 Is scene ka Speaker banao</button><button onClick={()=>{if(active.speakerId===selectedCharacter.id){setStatus("Speaker aur listener alag hone chahiye.");return;}patchScene(active.id,{listenerId:selectedCharacter.id});setStatus(`${selectedCharacter.name} ab "${active.title}" scene ka listener hai.`);}} className="rounded-lg border border-white/20 px-2 py-2 text-[10px] font-bold">👂 Listener banao</button></div><p className="text-center text-[9px] text-zinc-500">Character ke badlav apne aap save hote hain. Scene: {active.title}</p>
               </aside>
             </div>
           )}{tab === "audio" && (
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-fuchsia-400/25 bg-fuchsia-500/[.06] p-4">
-                <p className="label">RECORD YOUR OWN VOICE · {active.title}</p>
-                <p className="mb-3 text-xs text-zinc-300">Scene speaker: <b>{nameOf(active.speakerId)}</b> · Dialogue: “{active.text}”</p>
-                <div className="flex flex-wrap gap-2"><button type="button" disabled={isRecordingVoice} onClick={()=>void startVoiceRecording()} className="gradient-button rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-40">● Record My Voice</button><button type="button" disabled={!isRecordingVoice} onClick={stopVoiceRecording} className="rounded-xl border border-red-400/40 px-4 py-2 text-xs text-red-200 disabled:opacity-40">■ Stop & Save</button></div>
-                {micMessage&&<p className="mt-2 text-[10px] text-zinc-300">{micMessage}</p>}
-                <p className="mt-2 text-[10px] text-zinc-500">Recording browser microphone se hoti hai. Stop karte hi voiceover current scene ke saath save hoti hai aur WebM export mein mix hoti hai. Har scene ka dialogue alag record karo.</p>
-              </div>
-              <div className="rounded-2xl border border-violet-400/20 bg-violet-500/[.06] p-4">
-                <p className="label">SCENE VOICEOVER · {active.title}</p>
-                <p className="mb-3 text-xs text-zinc-400">MP3/WAV/M4A voiceover attach karo. Audio playback aur export ke mix mein include hogi; waveform aur mouth movement audio level se drive honge.</p>
-                <div className="flex flex-wrap gap-2"><label className="cursor-pointer rounded-xl border border-fuchsia-400/40 px-4 py-2 text-xs">＋ Attach Voiceover<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachAudio(f);e.target.value="";}}/></label>{audioNames[active.id]&&<><span className="self-center text-xs text-violet-200">♫ {audioNames[active.id]}</span><button onClick={removeAudio} className="text-xs text-red-300">Remove</button></>}</div>
-                <div className="mt-4 flex h-12 items-center gap-[3px] overflow-hidden rounded-lg bg-black/30 px-3">{Array.from({length:90},(_,i)=><i key={i} className="w-1 shrink-0 rounded-full bg-violet-400/70" style={{height:`${8+((i*17)%34)}px`}}/>)}</div>
-              </div>
-              <div className="rounded-2xl border border-white/10 p-4"><p className="label">BACKGROUND MUSIC</p><p className="mb-3 text-xs text-zinc-400">{bgmName||"No BGM attached"} · Entire short ke neeche chalega.</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">＋ Add BGM<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachBgm(f);e.target.value="";}}/></label><button onClick={()=>{bgmBufferRef.current=null;void deleteAudioAsset("bgm");setBgmName("");}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove BGM</button></div></div>
-              <div className="rounded-2xl border border-white/10 p-4"><p className="label">SOUND EFFECT · SELECTED SCENE</p><p className="mb-3 text-xs text-zinc-400">{sfxName[active.id]||"No SFX on this scene"}</p><div className="flex gap-2"><label className="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs">✦ Add SFX<input type="file" accept="audio/*" className="hidden" onChange={e=>{const f=e.target.files?.[0];if(f)void attachSfx(f);e.target.value="";}}/></label><button onClick={()=>{sfxBuffersRef.current.delete(active.id);void deleteAudioAsset(`sfx:${active.id}`);setSfxName(n=>{const x={...n};delete x[active.id];return x;});}} className="rounded-xl border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove</button></div></div>
-              <label className="flex items-center gap-3 text-xs"><input type="checkbox" checked={loopPlayback} onChange={e=>setLoopPlayback(e.target.checked)}/>Loop playback and background music</label>
-              <p className="text-xs text-amber-200">Important: Browser TTS is only for live preview; it is not captured in video export. Exported dialogue audio must be recorded with “Record My Voice” or attached as a scene voiceover. BGM/SFX are mixed separately.</p>
-            </div>
+            <AudioTab scenes={project.scenes} nameOf={nameOf} activeId={active.id} onSelect={selectScene} audioNames={audioNames} peaks={peaks} recordingId={recordingId} micMessage={micMessage}
+              onRecord={(id) => { const sc = project.scenes.find((x) => x.id === id); if (sc) selectScene(sc); void startVoiceRecording(id); }} onStop={stopVoiceRecording}
+              onAttach={(f, id) => void attachAudioToScene(f, id)} onRemove={removeAudio} onPreview={previewScene} onGenerate={(id) => void generateVoice(id)} onGenerateAll={() => void generateAllVoices()} genBusy={genBusy}
+              aiVoice={aiVoice} setAiVoice={setAiVoice} voiceGroups={VOICE_GROUPS} voiceFilter={voiceLanguageFilter} setVoiceFilter={(v) => setVoiceLanguageFilter(v as VoiceGroup)}
+              voices={voiceOptions.filter((v) => voiceMatchesGroup(v, voiceLanguageFilter))} selectedVoice={selectedVoice} setSelectedVoice={setSelectedVoice}
+              voiceRate={voiceRate} setVoiceRate={setVoiceRate} voicePitch={voicePitch} setVoicePitch={setVoicePitch}
+              bgmName={bgmName} sfxName={sfxName} onBgm={(f) => void attachBgm(f)} onRemoveBgm={removeBgm} onSfx={(f) => void attachSfx(f)} loop={loopPlayback} setLoop={setLoopPlayback} />
           )}
           {tab === "subtitles" && (
             <div className="space-y-4"><p className="text-sm font-bold">Subtitles & Captions</p>
               <label className="flex items-center gap-3 text-xs"><input type="checkbox" checked={captions} onChange={e=>setCaptions(e.target.checked)}/>Show subtitles in preview and export</label>
               <label className="block max-w-sm"><span className="label">CAPTION STYLE</span><select className="field" value={subtitleStyle} onChange={e=>setSubtitleStyle(e.target.value as typeof subtitleStyle)}><option value="karaoke">Karaoke word highlight</option><option value="bold">Bold captions</option><option value="minimal">Minimal captions</option></select></label>
               <div className="rounded-xl border border-white/10 bg-black/20 p-5 text-center"><span className="text-[10px] text-zinc-500">PREVIEW</span><p className="mt-4 text-lg font-extrabold">{active.text.split(/\s+/).slice(0,8).map((w,i)=><span key={i} className={subtitleStyle==="karaoke"&&i===2?"rounded bg-fuchsia-600 px-1":" "}>{w} </span>)}</p></div>
-              <p className="text-xs text-zinc-500">Current renderer supports animated word-by-word highlight. Style selection is a preview preference; the existing canvas caption renderer remains unchanged.</p>
+              <p className="text-xs text-zinc-500">Caption style preview aur export dono mein lagti hai.</p>
             </div>
           )}
           {tab === "export" && (
             <div className="space-y-5 text-sm">
               <label className="flex items-center gap-3"><input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />Word-by-word captions dikhao</label>
               <label className="flex items-center gap-3"><input type="checkbox" checked={voicePreview} onChange={(e) => setVoicePreview(e.target.checked)} />Preview me selected browser voice (sirf preview, export me nahi aati)</label>
-              <div className="grid gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-4 md:grid-cols-2">
-                <label className="block"><span className="label">VOICE / SPEAKER</span><select className="field" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)} disabled={!voiceOptions.length}><option value="">Default browser voice</option>{voiceOptions.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}{v.default ? " · Default" : ""}</option>)}</select><span className="mt-1 block text-xs text-zinc-500">{voiceOptions.length ? `${voiceOptions.length} browser voices detected. Hindi/English options device ke hisaab se vary karenge.` : "Is browser/device ne abhi speech voices provide nahi ki hain."}</span></label>
-                <label className="block"><span className="label">SPEECH RATE · {voiceRate.toFixed(2)}×</span><input className="w-full accent-fuchsia-500" type="range" min="0.7" max="1.3" step="0.05" value={voiceRate} onChange={(e) => setVoiceRate(Number(e.target.value))} /></label>
-                <label className="block"><span className="label">VOICE PITCH · {voicePitch.toFixed(2)}</span><input className="w-full accent-fuchsia-500" type="range" min="0.7" max="1.4" step="0.05" value={voicePitch} onChange={(e) => setVoicePitch(Number(e.target.value))} /></label>
-                <button type="button" onClick={() => { if (!("speechSynthesis" in window)) return; window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(active.text || "Namaste! ReelMind AI mein aapka swagat hai."); const v = voiceOptions.find((x) => x.voiceURI === selectedVoice); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "hi-IN"; u.rate = voiceRate; u.pitch = voicePitch; window.speechSynthesis.speak(u); }} className="self-end rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 px-4 py-2 text-sm font-bold hover:bg-fuchsia-500/20">▶ Test selected voice</button>
-              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-3 text-xs text-zinc-400"><span>Voice, speed aur pitch ki settings ab <b>Audio</b> tab mein hain. Character-wise voice Characters tab mein.</span><button onClick={() => setTab("audio")} className="rounded-lg border border-fuchsia-400/40 px-3 py-1.5 font-bold text-fuchsia-200">Audio tab kholo</button></div>
               <label className="block max-w-xs"><span className="label">QUALITY</span><select className="field" value={quality} onChange={(e) => setQuality(Number(e.target.value))}><option value={0.667}>720p (fast, phone-safe)</option><option value={1}>1080p (heavy)</option></select></label>
               <ol className="list-decimal space-y-1 pl-5 text-zinc-400">
                 <li>Script banao ya dialogue edit karo.</li>
@@ -694,15 +788,11 @@ export default function ShortsStudioPage() {
         </section>
       </div>
       <section className="mx-auto mb-8 w-full max-w-7xl px-4">
-        <div className="glass overflow-hidden rounded-2xl p-4">
-          <div className="mb-3 flex items-center justify-between"><b className="text-xs tracking-wider">TIMELINE</b><button onClick={addScene} className="rounded-lg border border-white/15 px-3 py-1 text-xs">＋ Add Scene</button></div>
-          <div className="space-y-2 overflow-x-auto">
-            <div className="flex min-w-[600px] items-stretch gap-2"><span className="w-24 shrink-0 self-center text-[10px] text-zinc-500">VISUALS</span>{project.scenes.map((s,i)=><button key={s.id} onClick={()=>selectScene(s)} style={{flex:Math.max(.5,s.duration)}} className={`min-w-0 rounded-lg border p-2 text-left text-[10px] ${s.id===active.id?"border-fuchsia-400 bg-fuchsia-500/15":"border-white/10 bg-white/[.03]"}`}>Scene {i+1}: {s.title}<div className="text-zinc-500">{s.duration}s</div></button>)}</div>
-            <div className="flex min-w-[600px] items-stretch gap-2"><span className="w-24 shrink-0 self-center text-[10px] text-zinc-500">SUBTITLES</span>{project.scenes.map(s=><div key={s.id} style={{flex:Math.max(.5,s.duration)}} className="min-w-0 truncate rounded-lg border border-sky-400/20 bg-sky-500/10 p-2 text-[9px] text-sky-100">{s.text}</div>)}</div>
-            <div className="flex min-w-[600px] items-stretch gap-2"><span className="w-24 shrink-0 self-center text-[10px] text-zinc-500">VOICEOVER</span>{project.scenes.map(s=><div key={s.id} style={{flex:Math.max(.5,s.duration)}} className="min-w-0 rounded-lg border border-violet-400/20 bg-violet-500/10 p-2 text-[9px] text-violet-100">{audioNames[s.id]||"＋ Add voiceover"}</div>)}</div>
-            <div className="flex min-w-[600px] items-center gap-2"><span className="w-24 shrink-0 text-[10px] text-zinc-500">BGM & SFX</span><div className="w-full rounded-lg border border-cyan-400/20 bg-cyan-500/10 p-2 text-[9px] text-cyan-100">♫ {bgmName||"No BGM"} · ✦ {Object.values(sfxName).join(", ")||"No SFX"}</div></div>
-          </div>
-        </div>
+        <Timeline scenes={project.scenes} activeId={active.id} t={uiT} total={total} playing={playing} exporting={exporting} audioNames={audioNames}
+          minDur={Object.fromEntries(project.scenes.map((x) => [x.id, buffersRef.current.get(x.id)?.duration ?? 0]))} peaks={peaks} bgmName={bgmName} sfxName={sfxName}
+          canUndo={histRef.current.undo.length > 0} canRedo={histRef.current.redo.length > 0}
+          onSeek={seek} onSelect={selectScene} onToggle={togglePlay} onReorder={reorderScene} onResize={resizeScene} onAdd={addScene} onDup={dupScene} onDel={delScene}
+          onSplit={splitScene} onMove={moveScene} onUndo={undo} onRedo={redo} onVoice={() => setTab("audio")} />
       </section>
     </main>
   );

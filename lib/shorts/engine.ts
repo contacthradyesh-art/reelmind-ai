@@ -566,10 +566,10 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
 }
 
 /* ---------- captions ---------- */
-function drawCaption(ctx: Ctx, text: string, progress: number, accent: string, panelTop: number) {
+function drawCaption(ctx: Ctx, text: string, progress: number, accent: string, panelTop: number, style: "karaoke" | "bold" | "minimal" = "karaoke") {
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length) return;
-  const size = words.length > 16 ? 58 : 68;
+  const size = (words.length > 16 ? 58 : 68) + (style === "bold" ? 8 : style === "minimal" ? -16 : 0);
   ctx.font = `800 ${size}px Poppins, "Noto Sans Devanagari", sans-serif`;
   ctx.textBaseline = "middle";
   const maxW = VW - 150, space = ctx.measureText(" ").width;
@@ -587,10 +587,10 @@ function drawCaption(ctx: Ctx, text: string, progress: number, accent: string, p
     const total = line.reduce((a, b) => a + b.width, 0) + space * (line.length - 1);
     let x = (VW - total) / 2;
     for (const it of line) {
-      ctx.lineWidth = 14; ctx.strokeStyle = "#0c0912"; ctx.lineJoin = "round"; ctx.strokeText(it.w, x, y);
-      ctx.fillStyle = it.i === active ? "#ffd23f" : it.i < active ? "#ffffff" : "rgba(255,255,255,.55)";
+      ctx.lineWidth = style === "bold" ? 18 : style === "minimal" ? 7 : 14; ctx.strokeStyle = "#0c0912"; ctx.lineJoin = "round"; ctx.strokeText(it.w, x, y);
+      ctx.fillStyle = style === "karaoke" ? (it.i === active ? "#ffd23f" : it.i < active ? "#ffffff" : "rgba(255,255,255,.55)") : style === "bold" ? "#ffffff" : "rgba(255,255,255,.92)";
       ctx.save();
-      if (it.i === active) { ctx.translate(x + it.width / 2, y); ctx.scale(1.08, 1.08); ctx.translate(-(x + it.width / 2), -y); }
+      if (style === "karaoke" && it.i === active) { ctx.translate(x + it.width / 2, y); ctx.scale(1.08, 1.08); ctx.translate(-(x + it.width / 2), -y); }
       ctx.fillText(it.w, x, y); ctx.restore();
       x += it.width + space;
     }
@@ -600,7 +600,7 @@ function drawCaption(ctx: Ctx, text: string, progress: number, accent: string, p
 }
 
 /* ---------- frame ---------- */
-export type FrameOpts = { amp?: number; captions: boolean; quality: number };
+export type FrameOpts = { amp?: number; captions: boolean; quality: number; captionStyle?: "karaoke" | "bold" | "minimal" };
 
 export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOpts) {
   const info = sceneAt(project, t);
@@ -639,7 +639,7 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   ctx.fillStyle = "rgba(8,6,16,.97)"; ctx.fillRect(0, BASE_Y, VW, VH - BASE_Y);
   const edge = ctx.createLinearGradient(0, BASE_Y - 60, 0, BASE_Y); edge.addColorStop(0, "rgba(8,6,16,0)"); edge.addColorStop(1, "rgba(8,6,16,.97)");
   ctx.fillStyle = edge; ctx.fillRect(0, BASE_Y - 60, VW, 60);
-  if (opts.captions) drawCaption(ctx, scene.text, p, speaker?.look.accent ?? "#a855f7", BASE_Y);
+  if (opts.captions) drawCaption(ctx, scene.text, p, speaker?.look.accent ?? "#a855f7", BASE_Y, opts.captionStyle);
   // speaker tag
   if (speaker) {
     ctx.font = "800 38px Poppins, sans-serif"; ctx.textBaseline = "middle";
