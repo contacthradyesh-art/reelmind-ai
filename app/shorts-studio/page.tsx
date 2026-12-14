@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { drawCharacter, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
+import { drawCharacter, preloadPhotoBackgrounds, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
+import { PHOTO_BACKGROUNDS, PHOTO_CATEGORIES } from "../../lib/shorts/photo-backgrounds";
 import { buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
 import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
 import Timeline from "../../components/shorts/Timeline";
@@ -169,6 +170,9 @@ export default function ShortsStudioPage() {
   const [characterAiBusy, setCharacterAiBusy] = useState(false);
   const [backgroundSearch, setBackgroundSearch] = useState("");
   const [backgroundCategory, setBackgroundCategory] = useState("All");
+  const [bgMode, setBgMode] = useState<"photo" | "gradient">("photo");
+  const [photoCategory, setPhotoCategory] = useState("All");
+  const [photoLimit, setPhotoLimit] = useState(60);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
@@ -196,6 +200,8 @@ export default function ShortsStudioPage() {
   const presetCategories = ["All","Students","Professions","Family","Creative","Fantasy","Animals"];
   const backgroundCategories = ["All", ...Array.from(new Set(BACKGROUND_PRESETS.map((item) => item.category)))];
   const visibleBackgrounds = BACKGROUND_PRESETS.filter((item) => (backgroundCategory === "All" || item.category === backgroundCategory) && (item.name.toLowerCase().includes(backgroundSearch.toLowerCase()) || item.category.toLowerCase().includes(backgroundSearch.toLowerCase())));
+
+  const visiblePhotos = PHOTO_BACKGROUNDS.filter((item) => (photoCategory === "All" || item.category === photoCategory) && (item.name.toLowerCase().includes(backgroundSearch.toLowerCase()) || item.category.toLowerCase().includes(backgroundSearch.toLowerCase())));
 
   const draw = useCallback((t: number, amp?: number) => {
     const c = canvasRef.current; const ctx = c?.getContext("2d");
@@ -300,6 +306,7 @@ export default function ShortsStudioPage() {
   const startPlayback = async (from: number, record: boolean) => {
     stopPlayback();
     const proj = projectRef.current; const end = totalDuration(proj);
+    await preloadPhotoBackgrounds(proj);
     const kit = ensureAudio(); await kit.ctx.resume();
     const startAt = kit.ctx.currentTime + 0.12;
     let acc = 0;
@@ -662,9 +669,26 @@ export default function ShortsStudioPage() {
               </div>
               <div className="rounded-2xl border border-fuchsia-400/20 bg-fuchsia-500/[.04] p-3">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div><p className="text-xs font-extrabold tracking-wide">150+ CINEMATIC BACKGROUNDS</p><p className="text-[10px] text-zinc-400">15 categories · choose a scene background for this shot</p></div>
+                  <div><p className="text-xs font-extrabold tracking-wide">650+ SCENE BACKGROUNDS</p><p className="text-[10px] text-zinc-400">500 photo backgrounds + 150 gradient scenes · pick one for this shot</p></div>
                   <span className="rounded-full border border-fuchsia-400/30 px-2 py-1 text-[10px] text-fuchsia-200">{visibleBackgrounds.length} results</span>
                 </div>
+                <div className="mb-3 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={()=>setBgMode("photo")} className={`rounded-lg border px-3 py-2 text-[11px] font-bold ${bgMode==="photo"?"border-fuchsia-300 bg-fuchsia-500/20":"border-white/15"}`}>Photo backgrounds ({PHOTO_BACKGROUNDS.length})</button>
+                  <button type="button" onClick={()=>setBgMode("gradient")} className={`rounded-lg border px-3 py-2 text-[11px] font-bold ${bgMode==="gradient"?"border-fuchsia-300 bg-fuchsia-500/20":"border-white/15"}`}>Scene gradients ({BACKGROUND_PRESETS.length})</button>
+                </div>
+                {bgMode==="photo" ? (<>
+                  <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]">
+                    <input className="field" value={backgroundSearch} onChange={e=>{setBackgroundSearch(e.target.value);setPhotoLimit(60);}} placeholder="Search photo backgrounds..." />
+                    <select className="field" value={photoCategory} onChange={e=>{setPhotoCategory(e.target.value);setPhotoLimit(60);}}>{["All",...PHOTO_CATEGORIES].map(cat=><option key={cat} value={cat}>{cat}</option>)}</select>
+                  </div>
+                  <div className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 lg:grid-cols-6">
+                    {visiblePhotos.slice(0,photoLimit).map(item=><button key={item.id} type="button" title={item.name} onClick={()=>patchScene(active.id,{backgroundPresetId:item.id})} className={`overflow-hidden rounded-lg border transition ${active.backgroundPresetId===item.id?"border-fuchsia-300 ring-2 ring-fuchsia-500/40":"border-white/10 hover:border-white/40"}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={item.thumb} alt={item.name} loading="lazy" className="block aspect-[9/16] w-full object-cover" />
+                    </button>)}
+                    {photoLimit<visiblePhotos.length && <button type="button" onClick={()=>setPhotoLimit(n=>n+60)} className="col-span-full rounded-lg border border-white/15 px-3 py-2 text-[11px] font-semibold">Show more ({visiblePhotos.length-photoLimit} left)</button>}
+                  </div>
+                </>) : (<>
                 <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]">
                   <input className="field" value={backgroundSearch} onChange={e=>setBackgroundSearch(e.target.value)} placeholder="Search backgrounds..." />
                   <select className="field" value={backgroundCategory} onChange={e=>setBackgroundCategory(e.target.value)}>{backgroundCategories.map(cat=><option key={cat} value={cat}>{cat}</option>)}</select>
@@ -676,6 +700,7 @@ export default function ShortsStudioPage() {
                     <span className="block truncate px-2 pb-2 text-[9px] text-zinc-500">{item.category}</span>
                   </button>)}
                 </div>
+                </>)}
                 <button type="button" onClick={()=>patchScene(active.id,{backgroundPresetId:undefined})} className="mt-2 rounded-lg border border-white/15 px-3 py-2 text-[10px]">Use classic background instead</button>
               </div>
               <div className="grid grid-cols-2 gap-3">

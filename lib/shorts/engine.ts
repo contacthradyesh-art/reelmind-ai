@@ -1,5 +1,6 @@
 import type { Bg, Character, Fx, Mood, Project } from "./types";
 import { BACKGROUND_PRESETS } from "./backgrounds";
+import { isPhotoBackground, photoBackgroundSrc } from "./photo-backgrounds";
 
 export const VW = 1080;
 export const VH = 1920;
@@ -125,6 +126,49 @@ function drawBg(ctx: Ctx, bg: Bg, t: number, pan: number) {
       }
     }
   }
+}
+
+const photoBgCache = new Map<string, HTMLImageElement>();
+function getPhotoBg(src: string): HTMLImageElement | null {
+  const cached = photoBgCache.get(src);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  if (typeof Image === "undefined") return null;
+  const image = new Image();
+  photoBgCache.set(src, image);
+  image.onload = () => { if (typeof window !== "undefined") window.dispatchEvent(new Event("reelmind-character-art-loaded")); };
+  image.onerror = () => photoBgCache.delete(src);
+  image.src = src;
+  return null;
+}
+
+/** Load every photo background used by the project so exports never start with a blank frame. */
+export async function preloadPhotoBackgrounds(project: Project): Promise<void> {
+  if (typeof Image === "undefined") return;
+  const ids = Array.from(new Set(project.scenes.map((s) => s.backgroundPresetId).filter((id): id is string => isPhotoBackground(id))));
+  await Promise.all(ids.map((id) => new Promise<void>((resolve) => {
+    const src = photoBackgroundSrc(id);
+    const existing = photoBgCache.get(src);
+    if (existing?.complete && existing.naturalWidth > 0) return resolve();
+    const image = existing ?? new Image();
+    photoBgCache.set(src, image);
+    image.onload = () => resolve(); image.onerror = () => { photoBgCache.delete(src); resolve(); };
+    if (!existing) image.src = src;
+  })));
+}
+
+// Photo backgrounds get a slow, looping drift so a still image feels like moving video.
+function drawPhotoBg(ctx: Ctx, presetId: string, t: number): boolean {
+  const img = getPhotoBg(photoBackgroundSrc(presetId));
+  if (!img) {
+    const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, "#0b0a12"); g.addColorStop(1, "#1b1730");
+    ctx.fillStyle = g; ctx.fillRect(-200, -200, VW + 400, VH + 400);
+    return true;
+  }
+  const s = 1.14 + Math.sin(t * 0.35) * 0.02;
+  const dx = Math.sin(t * 0.27) * 34, dy = Math.cos(t * 0.21) * 46;
+  const w = VW * s, h = VH * s;
+  ctx.drawImage(img, (VW - w) / 2 + dx, (VH - h) / 2 + dy, w, h);
+  return true;
 }
 
 function drawPresetBg(ctx: Ctx, presetId: string, t: number, pan: number) {
@@ -618,7 +662,7 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   const pan = cam === "pan" ? lerp(-50, 50, p) : 0;
   ctx.save();
   ctx.translate(VW / 2, VH / 2); ctx.scale(zoom, zoom); ctx.translate(-VW / 2 + (cam === "pan" ? -pan : 0), -VH / 2);
-  const hasPreset = scene.backgroundPresetId ? drawPresetBg(ctx, scene.backgroundPresetId, t, pan * 3) : false;
+  const hasPreset = scene.backgroundPresetId ? (isPhotoBackground(scene.backgroundPresetId) ? drawPhotoBg(ctx, scene.backgroundPresetId, t) : drawPresetBg(ctx, scene.backgroundPresetId, t, pan * 3)) : false;
   if (!hasPreset) drawBg(ctx, scene.bg, t, pan * 3);
   drawFx(ctx, scene.fx, t);
 
