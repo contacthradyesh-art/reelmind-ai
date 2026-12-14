@@ -308,6 +308,7 @@ async function persistProjectArtwork(project: Project, previous: ArtworkSnapshot
     let cancelled = false;
     const loadProject = async () => {
       let loadedProject: Project = { characters: starterCharacters, scenes: starterScenes };
+      let artworkLoadSucceeded = true;
       try {
         const raw = localStorage.getItem(KEY);
         if (raw) {
@@ -338,10 +339,11 @@ async function persistProjectArtwork(project: Project, previous: ArtworkSnapshot
           loadedProject = { ...candidate, characters: restored };
         }
       } catch {
+        artworkLoadSucceeded = false;
         setAutosaveFailed(true);
       }
       if (cancelled) return;
-      artworkSnapshotRef.current = snapshotArtwork(loadedProject);
+      artworkSnapshotRef.current = artworkLoadSucceeded ? snapshotArtwork(loadedProject) : new Map();
       projectRef.current = loadedProject;
       setProject(loadedProject);
       if (loadedProject.scenes[0]) setActiveId(loadedProject.scenes[0].id);
