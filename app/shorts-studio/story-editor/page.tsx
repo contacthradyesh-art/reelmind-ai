@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 
 type TemplateKind = "Love" | "Comedy" | "Horror" | "Mystery" | "Emotional" | "Motivational";
 type Actor = { id: string; name: string; emoji: string; color: string; x: number; y: number; scale: number; startX: number; endX: number; motion: "none" | "walk" | "run" | "slide" | "bounce"; };
@@ -43,6 +44,7 @@ const initialProject: StoryProject = { title: "My Story", kind: "Love", scenes: 
 
 export default function StoryAnimationEditorPage() {
   const [project, setProject] = useState<StoryProject>(initialProject);
+  const [loaded, setLoaded] = useState(false);
   const [activeSceneId, setActiveSceneId] = useState("");
   const [selectedActorId, setSelectedActorId] = useState("");
   const [activePanel, setActivePanel] = useState<"templates" | "background" | "characters" | "text" | "motion">("templates");
@@ -65,18 +67,21 @@ export default function StoryAnimationEditorPage() {
           const restored = parsed as StoryProject;
           setProject(restored);
           setActiveSceneId(restored.scenes[0].id);
+          setLoaded(true);
           return;
         }
       }
     } catch { setNotice("Saved story could not be loaded. A fresh project is open."); }
     setActiveSceneId(initialProject.scenes[0].id);
+    setLoaded(true);
   }, []);
 
   useEffect(() => {
+    if (!loaded) return;
     if (!activeSceneId && project.scenes[0]) setActiveSceneId(project.scenes[0].id);
     try { localStorage.setItem("reelmind-story-editor-v1", JSON.stringify(project)); setNotice("All changes saved on this device."); }
     catch { setNotice("Storage is full. Export a project backup."); }
-  }, [project, activeSceneId]);
+  }, [project, activeSceneId, loaded]);
 
   useEffect(() => {
     if (!playing) return;
@@ -127,7 +132,7 @@ export default function StoryAnimationEditorPage() {
     updateScene({ actors: [...activeScene.actors, actor] });
     setSelectedActorId(actor.id);
   };
-  const moveActor = (event: React.PointerEvent<HTMLDivElement>) => {
+  const moveActor = (event: PointerEvent<HTMLDivElement>) => {
     if (!dragRef.current || dragRef.current.pointerId !== event.pointerId || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const x = Math.max(4, Math.min(96, ((event.clientX - rect.left) / rect.width) * 100));
