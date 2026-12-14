@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { guardApiRequest, guardedBodyError, readGuardedJson } from "@/lib/server/guard";
+
 
 export const runtime = "nodejs";
 const VOICES = ["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"];
@@ -12,10 +14,12 @@ function wav(pcm: Buffer, rate: number) {
 }
 
 export async function POST(req: Request) {
+  const blocked = await guardApiRequest(req, "tts", { limit: 20 });
+  if (blocked) return blocked;
   const key = process.env.GEMINI_API_KEY;
   if (!key) return NextResponse.json({ error: "GEMINI_API_KEY Vercel mein set nahi hai. Settings, Environment Variables mein add karke Redeploy karo." }, { status: 503 });
   let body: { text?: string; voice?: string; mood?: string };
-  try { body = await req.json(); } catch { return NextResponse.json({ error: "Bad request" }, { status: 400 }); }
+  try { body = await readGuardedJson<typeof body>(req); } catch (error) { return guardedBodyError(error); }
   const text = String(body.text ?? "").trim().slice(0, 500);
   if (!text) return NextResponse.json({ error: "Dialogue khali hai." }, { status: 400 });
   const voice = VOICES.includes(String(body.voice)) ? String(body.voice) : "Kore";
