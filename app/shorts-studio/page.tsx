@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { drawCharacter, preloadPhotoBackgrounds, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
+import { HISTORY_TOPICS } from "../../lib/shorts/history-templates";
 import { PHOTO_BACKGROUNDS, PHOTO_CATEGORIES } from "../../lib/shorts/photo-backgrounds";
-import { buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
+import { buildHistoryScript, buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
 import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
 import Timeline from "../../components/shorts/Timeline";
 import AudioTab from "../../components/shorts/AudioTab";
@@ -170,6 +171,7 @@ export default function ShortsStudioPage() {
   const [characterAiBusy, setCharacterAiBusy] = useState(false);
   const [backgroundSearch, setBackgroundSearch] = useState("");
   const [backgroundCategory, setBackgroundCategory] = useState("All");
+  const [autoBg, setAutoBg] = useState(true);
   const [bgMode, setBgMode] = useState<"photo" | "gradient">("photo");
   const [photoCategory, setPhotoCategory] = useState("All");
   const [photoLimit, setPhotoLimit] = useState(60);
@@ -603,12 +605,23 @@ export default function ShortsStudioPage() {
     setAiBusy(true); let scenes: Scene[] | null = null;
     try {
       const res = await fetch("/api/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, style, names: project.characters.map((c) => c.name), count: 5 }) });
-      if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const s = toScenes(d.scenes, project.characters); if (s.length) { scenes = s; setStatus("AI script ready! Ab edit karo ya play dabao."); } }
+      if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const s = toScenes(d.scenes, project.characters, { topic, style, autoBackground: autoBg }); if (s.length) { scenes = s; setStatus("AI script ready! Ab edit karo ya play dabao."); } }
     } catch { /* fall back below */ }
-    if (!scenes) { scenes = buildLocalScript(topic, style, project.characters); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
+    if (!scenes) { scenes = buildLocalScript(topic, style, project.characters, autoBg); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
+    applyScenes(scenes); setAiBusy(false);
+  };
+
+  const applyScenes = (scenes: Scene[]) => {
     buffersRef.current.clear(); setAudioNames({}); setAudioSources({});
     for (const scene of projectRef.current.scenes) { void deleteAudioAsset(`voice:${scene.id}`); void deleteAudioAsset(`sfx:${scene.id}`); }
-    pushHistory(); setProject((p) => ({ ...p, scenes: scenes! })); setActiveId(scenes[0].id); tRef.current = 0; setUiT(0); setAiBusy(false);
+    pushHistory(); setProject((p) => ({ ...p, scenes })); setActiveId(scenes[0].id); tRef.current = 0; setUiT(0);
+  };
+
+  const loadHistory = (id: string) => {
+    const scenes = buildHistoryScript(id, project.characters);
+    if (!scenes) return;
+    applyScenes(scenes); setTopic(HISTORY_TOPICS.find((t) => t.id === id)?.title ?? ""); setStyle("history");
+    setStatus("History scenes ready! Parchment aur chalkboard background lag gaye hain. Play dabao.");
   };
 
   useEffect(() => { actionsRef.current = { undo, redo, toggle: () => { if (!exporting) togglePlay(); } }; });
@@ -646,8 +659,15 @@ export default function ShortsStudioPage() {
                 <p className="label">AI SCRIPT GENERATOR</p>
                 <div className="grid gap-3 md:grid-cols-[1fr_160px_auto]">
                   <input className="field" placeholder="Topic: jaise exam ka pressure, dosti, paisa..." value={topic} onChange={(e) => setTopic(e.target.value)} />
-                  <select className="field" value={style} onChange={(e) => setStyle(e.target.value as ScriptStyle)}>{(["emotional", "funny", "motivation", "story"] as ScriptStyle[]).map((s) => <option key={s}>{s}</option>)}</select>
+                  <select className="field" value={style} onChange={(e) => setStyle(e.target.value as ScriptStyle)}>{(["emotional", "funny", "motivation", "story", "history"] as ScriptStyle[]).map((s) => <option key={s}>{s}</option>)}</select>
                   <button onClick={makeScript} disabled={aiBusy} className="gradient-button rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">{aiBusy ? "Soch raha…" : "✨ Script banao"}</button>
+                </div>
+                <label className="mt-3 flex items-center gap-2 text-xs text-zinc-300"><input type="checkbox" checked={autoBg} onChange={(e) => setAutoBg(e.target.checked)} /> Auto background: har scene ke hisab se photo background apne aap lage</label>
+                <div className="mt-3">
+                  <p className="mb-2 text-[11px] font-bold tracking-wide text-amber-200">📜 READY HISTORY SCENES (Hindi, exam prep)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {HISTORY_TOPICS.map((t) => <button key={t.id} type="button" onClick={() => loadHistory(t.id)} className="rounded-full border border-amber-300/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/20">{t.title}</button>)}
+                  </div>
                 </div>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1">

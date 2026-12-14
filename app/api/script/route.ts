@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const prompt = `Write a viral 2D animated YouTube Short / Instagram Reel script in natural Hinglish (Hindi in Roman script).
 Topic: ${topic}
-Style: ${String(body.style ?? "emotional").slice(0, 20)}
+Style: ${String(body.style ?? "emotional").slice(0, 20)}${String(body.style) === "history" ? " (educational ancient Indian history explainer for competitive exam prep: only well-established facts, teacher and student dialogue, include one exam tip)" : ""}
 Characters (use only these names as speaker): ${names.join(", ") || "Narrator"}
 Exactly ${count} scenes. Scene 1 must be a strong hook in under 10 words. Each line max 22 words, spoken-style, no emojis.
 Return ONLY JSON: {"scenes":[{"title":string,"speaker":string,"text":string,"mood":"calm|happy|sad|angry|surprised","bg":"night|sunset|classroom|forest|studio|city","fx":"none|stars|petals|rain|sparkles|snow","camera":"push|pull|pan|static"}]}`;
