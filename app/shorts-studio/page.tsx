@@ -769,7 +769,7 @@ export default function ShortsStudioPage() {
     <main className="site-bg min-h-screen text-white">
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5">
         <Link href="/" className="flex items-center gap-3 font-bold"><span className="gradient-button grid h-9 w-9 place-items-center rounded-xl">R</span>ReelMind <span className="gradient-text">AI</span></Link>
-        <div className="flex gap-2 text-sm"><Link href="/anime-studio" className="rounded-full border border-white/15 px-4 py-2 hover:bg-white/5">Anime Studio</Link><Link href="/editor" className="rounded-full border border-white/15 px-4 py-2 hover:bg-white/5">Classic</Link></div>
+        <div className="flex gap-2 text-sm"><Link href="/shorts-studio/story-editor" className="rounded-full border border-fuchsia-400/40 px-4 py-2 text-fuchsia-200 hover:bg-fuchsia-500/10">Story Editor</Link><Link href="/anime-studio" className="rounded-full border border-white/15 px-4 py-2 hover:bg-white/5">Anime Studio</Link><Link href="/editor" className="rounded-full border border-white/15 px-4 py-2 hover:bg-white/5">Classic</Link></div>
       </nav>
       {autosaveFailed && <div role="alert" className="mx-auto mb-4 flex max-w-7xl flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-100"><span>Autosave fail hua. Project backup download karo.</span><button type="button" onClick={() => downloadProjectBackup(projectRef.current)} className="rounded-lg border border-amber-300/40 px-3 py-2 font-bold">Project backup download</button></div>}
       <div className="mx-auto grid max-w-7xl gap-6 px-4 pb-20 lg:grid-cols-[380px_1fr]">
