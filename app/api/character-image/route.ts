@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
+import { guardApiRequest, guardedBodyError, readGuardedJson } from "@/lib/server/guard";
+
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
 
 export async function POST(req: Request) {
+  const blocked = await guardApiRequest(req, "character-image", { limit: 3 });
+  if (blocked) return blocked;
   const key = process.env.GEMINI_API_KEY;
   if (!key) return NextResponse.json({ error: "AI artwork needs GEMINI_API_KEY in Vercel environment variables." }, { status: 503 });
   let body: { prompt?: string; name?: string };
-  try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }); }
+  try { body = await readGuardedJson<typeof body>(req); } catch (error) { return guardedBodyError(error); }
   const prompt = String(body.prompt ?? "").trim().slice(0, 700);
   const name = String(body.name ?? "Original character").trim().slice(0, 40);
   if (prompt.length < 8) return NextResponse.json({ error: "Character description is too short." }, { status: 400 });

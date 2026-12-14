@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { guardApiRequest, guardedBodyError, readGuardedJson } from "@/lib/server/guard";
+
 
 export const runtime = "nodejs";
 export const maxDuration = 45;
@@ -23,11 +25,13 @@ function providerMessage(status: number, message: string) {
 }
 
 export async function POST(req: Request) {
+  const blocked = await guardApiRequest(req, "character-design", { limit: 10 });
+  if (blocked) return blocked;
   const key = process.env.GEMINI_API_KEY;
   if (!key) return NextResponse.json({ error: "GEMINI_API_KEY Vercel environment mein set nahi hai. Settings → Environment Variables mein key add karke redeploy karo." }, { status: 503 });
 
   let body: { prompt?: string; name?: string };
-  try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
+  try { body = await readGuardedJson<typeof body>(req); } catch (error) { return guardedBodyError(error); }
   const prompt = String(body.prompt ?? "").trim().slice(0, 700);
   if (prompt.length < 8) return NextResponse.json({ error: "Character ka description kam se kam 8 characters ka likho." }, { status: 400 });
 

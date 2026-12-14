@@ -125,6 +125,99 @@ async function deleteAudioAsset(key: string): Promise<void> {
 }
 
 
+type ArtworkSnapshot = Map<string, string>;
+function downloadProjectBackup(project: Project): void {
+  const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `reelmind-project-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function snapshotArtwork(project: Project): ArtworkSnapshot {
+  const snapshot: ArtworkSnapshot = new Map();
+  for (const character of project.characters) {
+    if (character.artwork) snapshot.set(`art:${character.id}`, character.artwork);
+    for (const [mood, artwork] of Object.entries(character.artworkExpressions ?? {})) {
+      if (artwork) snapshot.set(`art:${character.id}:${mood}`, artwork);
+    }
+  }
+  return snapshot;
+}
+function stripArtwork(project: Project): Project {
+  return {
+    ...project,
+    characters: project.characters.map((character) => {
+      const savedCharacter = { ...character };
+      delete savedCharacter.artwork;
+      delete savedCharacter.artworkExpressions;
+      return savedCharacter;
+    }),
+  };
+}
+function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(",");
+  if (comma < 0) throw new Error("Invalid artwork data URL");
+  const mime = /^data:([^;]+)/.exec(dataUrl.slice(0, comma))?.[1] ?? "application/octet-stream";
+  const binary = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: mime });
+}
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Artwork restore failed"));
+    reader.onerror = () => reject(reader.error ?? new Error("Artwork restore failed"));
+    reader.readAsDataURL(blob);
+  });
+}
+async function saveArtworkAsset(key: string, dataUrl: string): Promise<void> {
+  const db = await openAudioDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(AUDIO_STORE, "readwrite");
+      tx.objectStore(AUDIO_STORE).put({ key, name: key, blob: dataUrlToBlob(dataUrl) } satisfies StoredAudioAsset);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Artwork storage failed"));
+      tx.onabort = () => reject(tx.error ?? new Error("Artwork storage aborted"));
+    });
+  } finally { db.close(); }
+}
+async function readArtworkAsset(key: string): Promise<string | null> {
+  const db = await openAudioDb();
+  try {
+    const stored = await new Promise<StoredAudioAsset | null>((resolve, reject) => {
+      const request = db.transaction(AUDIO_STORE, "readonly").objectStore(AUDIO_STORE).get(key);
+      request.onsuccess = () => resolve((request.result as StoredAudioAsset | undefined) ?? null);
+      request.onerror = () => reject(request.error ?? new Error("Artwork read failed"));
+    });
+    return stored ? blobToDataUrl(stored.blob) : null;
+  } finally { db.close(); }
+}
+async function deleteArtworkAsset(key: string): Promise<void> {
+  const db = await openAudioDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(AUDIO_STORE, "readwrite");
+      tx.objectStore(AUDIO_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Artwork delete failed"));
+      tx.onabort = () => reject(tx.error ?? new Error("Artwork delete aborted"));
+    });
+  } finally { db.close(); }
+}
+async function persistProjectArtwork(project: Project, previous: ArtworkSnapshot): Promise<void> {
+  const next = snapshotArtwork(project);
+  for (const [key, artwork] of next) {
+    if (previous.get(key) !== artwork) await saveArtworkAsset(key, artwork);
+  }
+  for (const key of previous.keys()) {
+    if (!next.has(key)) await deleteArtworkAsset(key);
+  }
+}
+
 export default function ShortsStudioPage() {
   const [project, setProject] = useState<Project>({ characters: starterCharacters, scenes: starterScenes });
   const [activeId, setActiveId] = useState(starterScenes[0].id);
@@ -159,6 +252,9 @@ export default function ShortsStudioPage() {
   const [style, setStyle] = useState<ScriptStyle>("emotional");
   const [aiBusy, setAiBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [autosaveFailed, setAutosaveFailed] = useState(false);
+  const [backupError, setBackupError] = useState("");
+  const backupInputRef = useRef<HTMLInputElement>(null);
   const [selectedCharacterId, setSelectedCharacterId] = useState(starterCharacters[3].id);
   const [customizerTab, setCustomizerTab] = useState<"appearance"|"voice"|"poses">("appearance");
   const [previewMood, setPreviewMood] = useState<Mood>("happy");
@@ -172,6 +268,9 @@ export default function ShortsStudioPage() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
+  const artworkSnapshotRef = useRef<ArtworkSnapshot>(new Map());
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const artworkRestoreFailedRef = useRef(false);
   const optsRef = useRef({ captions, quality, captionStyle: subtitleStyle });
   const histRef = useRef<{ undo: Project[]; redo: Project[]; last: number }>({ undo: [], redo: [], last: 0 });
   const actionsRef = useRef({ undo: () => {}, redo: () => {}, toggle: () => {} });
@@ -216,14 +315,60 @@ export default function ShortsStudioPage() {
   }, []);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const p = JSON.parse(raw) as Project;
-        if (Array.isArray(p.characters) && p.characters.length && Array.isArray(p.scenes) && p.scenes.length) { setProject(p); setActiveId(p.scenes[0].id); }
+    let cancelled = false;
+    const loadProject = async () => {
+      let loadedProject: Project = { characters: starterCharacters, scenes: starterScenes };
+      let artworkLoadSucceeded = true;
+      let artworkRestoreFailed = false;
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (typeof parsed !== "object" || parsed === null || !("characters" in parsed) || !("scenes" in parsed)) throw new Error("Saved project format invalid");
+          const candidate = parsed as Project;
+          if (!Array.isArray(candidate.characters) || !Array.isArray(candidate.scenes)) throw new Error("Saved project format invalid");
+          loadedProject = candidate;
+          const inlineArtwork = candidate.characters.some((character) => Boolean(character.artwork) || Object.values(character.artworkExpressions ?? {}).some(Boolean));
+          if (inlineArtwork) {
+            await Promise.all(candidate.characters.map(async (character) => {
+              if (character.artwork) await saveArtworkAsset(`art:${character.id}`, character.artwork);
+              await Promise.all(Object.entries(character.artworkExpressions ?? {}).map(([mood, artwork]) =>
+                artwork ? saveArtworkAsset(`art:${character.id}:${mood}`, artwork) : Promise.resolve()
+              ));
+            }));
+            localStorage.setItem(KEY, JSON.stringify(stripArtwork(candidate)));
+          }
+          let restored: Character[];
+          try {
+            restored = await Promise.all(candidate.characters.map(async (character) => {
+              const main = await readArtworkAsset(`art:${character.id}`);
+              const expressions: Partial<Record<Mood, string>> = {};
+              for (const mood of MOODS) {
+                const stored = await readArtworkAsset(`art:${character.id}:${mood}`);
+                if (stored) expressions[mood] = stored;
+              }
+              return { ...character, artwork: main ?? undefined, artworkExpressions: expressions };
+            }));
+          } catch (error) {
+            artworkRestoreFailed = true;
+            throw error;
+          }
+          loadedProject = { ...candidate, characters: restored };
+        }
+      } catch {
+        artworkLoadSucceeded = false;
+        if (artworkRestoreFailed) artworkRestoreFailedRef.current = true;
+        setAutosaveFailed(true);
       }
-    } catch { /* ignore broken save */ }
-    setLoaded(true);
+      if (cancelled) return;
+      artworkSnapshotRef.current = artworkLoadSucceeded ? snapshotArtwork(loadedProject) : new Map();
+      projectRef.current = loadedProject;
+      setProject(loadedProject);
+      if (loadedProject.scenes[0]) setActiveId(loadedProject.scenes[0].id);
+      setLoaded(true);
+    };
+    void loadProject();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -234,7 +379,19 @@ export default function ShortsStudioPage() {
 
   useEffect(() => {
     projectRef.current = project; optsRef.current = { captions, quality, captionStyle: subtitleStyle }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
-    if (loaded) { try { localStorage.setItem(KEY, JSON.stringify(project)); } catch { /* storage full */ } }
+    if (loaded) {
+      const currentProject = project;
+      saveQueueRef.current = saveQueueRef.current.then(async () => {
+        try {
+          await persistProjectArtwork(currentProject, artworkSnapshotRef.current);
+          localStorage.setItem(KEY, JSON.stringify(stripArtwork(currentProject)));
+          artworkSnapshotRef.current = snapshotArtwork(currentProject);
+          setAutosaveFailed(artworkRestoreFailedRef.current);
+        } catch {
+          setAutosaveFailed(true);
+        }
+      });
+    }
     if (!playingRef.current) draw(tRef.current);
   }, [project, captions, quality, subtitleStyle, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
 
@@ -614,6 +771,7 @@ export default function ShortsStudioPage() {
         <Link href="/" className="flex items-center gap-3 font-bold"><span className="gradient-button grid h-9 w-9 place-items-center rounded-xl">R</span>ReelMind <span className="gradient-text">AI</span></Link>
         <div className="flex gap-2 text-sm"><Link href="/anime-studio" className="rounded-full border border-white/15 px-4 py-2 hover:bg-white/5">Anime Studio</Link><Link href="/editor" className="rounded-full border border-white/15 px-4 py-2 hover:bg-white/5">Classic</Link></div>
       </nav>
+      {autosaveFailed && <div role="alert" className="mx-auto mb-4 flex max-w-7xl flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-100"><span>Autosave fail hua. Project backup download karo.</span><button type="button" onClick={() => downloadProjectBackup(projectRef.current)} className="rounded-lg border border-amber-300/40 px-3 py-2 font-bold">Project backup download</button></div>}
       <div className="mx-auto grid max-w-7xl gap-6 px-4 pb-20 lg:grid-cols-[380px_1fr]">
         <section className="glass h-fit rounded-3xl p-4 lg:sticky lg:top-4">
           <div className="mb-3 flex items-center justify-between text-xs text-zinc-400"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span className="flex items-center gap-2">9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)} <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
@@ -779,6 +937,34 @@ export default function ShortsStudioPage() {
               <label className="flex items-center gap-3"><input type="checkbox" checked={voicePreview} onChange={(e) => setVoicePreview(e.target.checked)} />Preview me selected browser voice (sirf preview, export me nahi aati)</label>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-3 text-xs text-zinc-400"><span>Voice, speed aur pitch ki settings ab <b>Audio</b> tab mein hain. Character-wise voice Characters tab mein.</span><button onClick={() => setTab("audio")} className="rounded-lg border border-fuchsia-400/40 px-3 py-1.5 font-bold text-fuchsia-200">Audio tab kholo</button></div>
               <label className="block max-w-xs"><span className="label">QUALITY</span><select className="field" value={quality} onChange={(e) => setQuality(Number(e.target.value))}><option value={0.667}>720p (fast, phone-safe)</option><option value={1}>1080p (heavy)</option></select></label>
+              <div className="rounded-xl border border-white/10 bg-white/[.03] p-4">
+                <h3 className="font-bold text-white">Project Backup</h3>
+                <p className="mt-1 text-xs text-zinc-400">Backup mein characters, artwork aur scenes rahenge. Audio files backup mein include nahi hoti.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => downloadProjectBackup(project)} className="rounded-lg border border-fuchsia-400/40 px-3 py-2 text-xs font-bold text-fuchsia-200">Project backup download</button>
+                  <button type="button" onClick={() => backupInputRef.current?.click()} className="rounded-lg border border-white/15 px-3 py-2 text-xs font-bold">Backup restore</button>
+                  <input ref={backupInputRef} type="file" accept="application/json,.json" className="hidden" onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    setBackupError("");
+                    if (!file) return;
+                    try {
+                      const parsed: unknown = JSON.parse(await file.text());
+                      if (typeof parsed !== "object" || parsed === null || !("characters" in parsed) || !("scenes" in parsed) || !Array.isArray(parsed.characters) || !Array.isArray(parsed.scenes)) throw new Error("Invalid backup");
+                      const restored = parsed as Project;
+                      if (!restored.characters.every((character) => typeof character === "object" && character !== null && typeof character.id === "string") || !restored.scenes.every((scene) => typeof scene === "object" && scene !== null && typeof scene.id === "string")) throw new Error("Invalid backup");
+                      setProject(restored);
+                      projectRef.current = restored;
+                      if (restored.scenes[0]) setActiveId(restored.scenes[0].id);
+                      setBackupError("");
+                      setStatus("Project backup restore ho gaya. Audio files backup mein nahi thi.");
+                    } catch {
+                      setBackupError("Backup file valid nahi hai. Sahi Project JSON select karo.");
+                    }
+                  }} />
+                </div>
+                {backupError && <p role="alert" className="mt-2 text-xs text-red-300">{backupError}</p>}
+              </div>
               <ol className="list-decimal space-y-1 pl-5 text-zinc-400">
                 <li>Script banao ya dialogue edit karo.</li>
                 <li>Har scene ka dialogue mic se record karo ya generated TTS audio attach karo.</li>
