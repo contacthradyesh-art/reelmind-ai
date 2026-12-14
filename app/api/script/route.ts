@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
+import { guardApiRequest, guardedBodyError, readGuardedJson } from "@/lib/server/guard";
+
 
 export const runtime = "nodejs";
 
 type Body = { topic?: string; style?: string; names?: string[]; count?: number };
 
 export async function POST(req: Request) {
+  const blocked = await guardApiRequest(req, "script", { limit: 10 });
+  if (blocked) return blocked;
   const key = process.env.GEMINI_API_KEY;
   if (!key) return NextResponse.json({ error: "no_key" }, { status: 503 });
   let body: Body;
-  try { body = await req.json(); } catch { return NextResponse.json({ error: "bad_json" }, { status: 400 }); }
+  try { body = await readGuardedJson<typeof body>(req); } catch (error) { return guardedBodyError(error); }
   const topic = String(body.topic ?? "").slice(0, 200).trim();
   if (!topic) return NextResponse.json({ error: "topic_required" }, { status: 400 });
   const names = (Array.isArray(body.names) ? body.names : []).map((n) => String(n).slice(0, 20)).slice(0, 6);
