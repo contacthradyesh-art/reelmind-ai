@@ -270,6 +270,7 @@ export default function ShortsStudioPage() {
   const projectRef = useRef(project);
   const artworkSnapshotRef = useRef<ArtworkSnapshot>(new Map());
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const artworkRestoreFailedRef = useRef(false);
   const optsRef = useRef({ captions, quality, captionStyle: subtitleStyle });
   const histRef = useRef<{ undo: Project[]; redo: Project[]; last: number }>({ undo: [], redo: [], last: 0 });
   const actionsRef = useRef({ undo: () => {}, redo: () => {}, toggle: () => {} });
@@ -318,6 +319,7 @@ export default function ShortsStudioPage() {
     const loadProject = async () => {
       let loadedProject: Project = { characters: starterCharacters, scenes: starterScenes };
       let artworkLoadSucceeded = true;
+      let artworkRestoreFailed = false;
       try {
         const raw = localStorage.getItem(KEY);
         if (raw) {
@@ -336,19 +338,26 @@ export default function ShortsStudioPage() {
             }));
             localStorage.setItem(KEY, JSON.stringify(stripArtwork(candidate)));
           }
-          const restored = await Promise.all(candidate.characters.map(async (character) => {
-            const main = await readArtworkAsset(`art:${character.id}`);
-            const expressions: Partial<Record<Mood, string>> = {};
-            for (const mood of MOODS) {
-              const stored = await readArtworkAsset(`art:${character.id}:${mood}`);
-              if (stored) expressions[mood] = stored;
-            }
-            return { ...character, artwork: main ?? undefined, artworkExpressions: expressions };
-          }));
+          let restored: Character[];
+          try {
+            restored = await Promise.all(candidate.characters.map(async (character) => {
+              const main = await readArtworkAsset(`art:${character.id}`);
+              const expressions: Partial<Record<Mood, string>> = {};
+              for (const mood of MOODS) {
+                const stored = await readArtworkAsset(`art:${character.id}:${mood}`);
+                if (stored) expressions[mood] = stored;
+              }
+              return { ...character, artwork: main ?? undefined, artworkExpressions: expressions };
+            }));
+          } catch (error) {
+            artworkRestoreFailed = true;
+            throw error;
+          }
           loadedProject = { ...candidate, characters: restored };
         }
       } catch {
         artworkLoadSucceeded = false;
+        if (artworkRestoreFailed) artworkRestoreFailedRef.current = true;
         setAutosaveFailed(true);
       }
       if (cancelled) return;
@@ -377,7 +386,7 @@ export default function ShortsStudioPage() {
           await persistProjectArtwork(currentProject, artworkSnapshotRef.current);
           localStorage.setItem(KEY, JSON.stringify(stripArtwork(currentProject)));
           artworkSnapshotRef.current = snapshotArtwork(currentProject);
-          setAutosaveFailed(false);
+          setAutosaveFailed(artworkRestoreFailedRef.current);
         } catch {
           setAutosaveFailed(true);
         }
