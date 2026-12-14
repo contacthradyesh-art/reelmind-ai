@@ -133,7 +133,7 @@ function downloadProjectBackup(project: Project): void {
   anchor.href = url;
   anchor.download = `reelmind-project-backup-${new Date().toISOString().slice(0, 10)}.json`;
   anchor.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function snapshotArtwork(project: Project): ArtworkSnapshot {
   const snapshot: ArtworkSnapshot = new Map();
@@ -146,7 +146,15 @@ function snapshotArtwork(project: Project): ArtworkSnapshot {
   return snapshot;
 }
 function stripArtwork(project: Project): Project {
-  return { ...project, characters: project.characters.map(({ artwork: _artwork, artworkExpressions: _expressions, ...character }) => character) };
+  return {
+    ...project,
+    characters: project.characters.map((character) => {
+      const savedCharacter = { ...character };
+      delete savedCharacter.artwork;
+      delete savedCharacter.artworkExpressions;
+      return savedCharacter;
+    }),
+  };
 }
 function dataUrlToBlob(dataUrl: string): Blob {
   const comma = dataUrl.indexOf(",");
