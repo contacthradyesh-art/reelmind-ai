@@ -153,6 +153,45 @@ export default function StoryAnimationEditorPage() {
     updateScene({ actors: [...activeScene.actors, actor] });
     setSelectedActorId(actor.id);
   };
+  const addSharedCharacter = (character: Character) => {
+    if (!activeScene) return;
+    const actor: Actor = {
+      id: `actor-${Math.random().toString(36).slice(2, 8)}`,
+      name: character.name,
+      emoji: sharedEmoji(character.kind),
+      color: character.look.accent || character.look.outfit || "#8b5cf6",
+      x: 30 + activeScene.actors.length * 12,
+      y: 70,
+      scale: 1,
+      startX: 15,
+      endX: 80,
+      motion: "none",
+      character,
+    };
+    updateScene({ actors: [...activeScene.actors, actor] });
+    setSelectedActorId(actor.id);
+    setNotice(`${character.name} added to scene.`);
+  };
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("reelmind-shorts-v1");
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed === "object" && parsed !== null && "characters" in parsed && Array.isArray(parsed.characters)) {
+        const saved = parsed.characters.filter((item): item is Character =>
+          typeof item === "object" && item !== null && "id" in item && "name" in item && "look" in item
+        );
+        setSharedCharacters((current) => {
+          const byId = new Map(current.map((character) => [character.id, character]));
+          saved.forEach((character) => byId.set(character.id, character));
+          return [...byId.values()];
+        });
+      }
+    } catch {
+      setNotice("Saved Shorts Studio characters could not be loaded.");
+    }
+  }, []);
   const moveActor = (event: PointerEvent<HTMLDivElement>) => {
     if (!dragRef.current || dragRef.current.pointerId !== event.pointerId || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
