@@ -217,7 +217,8 @@ async function persistProjectArtwork(project: Project, previous: ArtworkSnapshot
     if (!next.has(key)) await deleteArtworkAsset(key);
   }
 }
-\nexport default function ShortsStudioPage() {
+
+export default function ShortsStudioPage() {
   const [project, setProject] = useState<Project>({ characters: starterCharacters, scenes: starterScenes });
   const [activeId, setActiveId] = useState(starterScenes[0].id);
   const [tab, setTab] = useState<Tab>("story");
