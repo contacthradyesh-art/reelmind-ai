@@ -57,3 +57,7 @@ Classic editor exports MP4 using ffmpeg.wasm. Anime Story Studio exports WebM us
 6. Confirm autosave after refresh.
 7. Export a short WebM test and play it outside the browser.
 8. Use only owned or licensed art, voice and music.
+
+
+## API protection
+The Gemini-backed API routes use same-origin checks, a 64 KB JSON request-body limit, optional `APP_ACCESS_CODE` protection (send it as `x-access-code`), and per-IP sliding-window limits: TTS 20/min, script 10/min, character design 10/min, and character image 3/min. The rate limiter is in-memory and therefore applies per serverless instance; it is not a global quota. For production protection across instances, configure rate limiting in Vercel Firewall as well.
