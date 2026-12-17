@@ -3,23 +3,21 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import StudioSwitcher from "../../components/StudioSwitcher";
-import { deleteWorkspaceProject, listWorkspaceProjects, type WorkspaceProjectSummary, type WorkspaceStudio } from "../../lib/workspace/project-library";
+import { deleteWorkspaceProject, listWorkspaceProjects, loadWorkspaceProject, type WorkspaceProjectSummary, type WorkspaceProjectStudio, type WorkspaceStudio } from "../../lib/workspace/project-library";
 
 const studioLinks: Record<WorkspaceStudio, string> = {
   design: "/editor",
-  shorts: "/shorts-studio",
-  anime: "/anime-studio"
+  shorts: "/shorts-studio"
 };
-const studioNames: Record<WorkspaceStudio, string> = {
+const studioNames: Record<WorkspaceProjectStudio, string> = {
   design: "Design Studio",
   shorts: "2D Shorts Studio",
-  anime: "Anime Story Studio"
+  anime: "Archived project"
 };
 
 const studios: Array<{ id: WorkspaceStudio; title: string; description: string; action: string }> = [
   { id: "design", title: "Design Studio", description: "Templates, text and photo layers, stickers, layouts, brand kit and MP4 export.", action: "Create a design" },
-  { id: "shorts", title: "2D Shorts Studio", description: "Scripted scenes, animated characters, captions, audio and WebM export.", action: "Create a short" },
-  { id: "anime", title: "Anime Story Studio", description: "Storyboards, character references, dialogue audio and vertical video drafts.", action: "Create a story" }
+  { id: "shorts", title: "2D Shorts Studio", description: "Scripted scenes, animated characters, captions, audio and WebM export.", action: "Create a short" }
 ];
 
 export default function StudioPage() {
@@ -48,6 +46,23 @@ export default function StudioPage() {
     }
   };
 
+  const downloadArchivedProject = async (project: WorkspaceProjectSummary) => {
+    try {
+      const record = await loadWorkspaceProject(project.id);
+      if (!record) throw new Error("Archived project data could not be found.");
+      const backup = new Blob([JSON.stringify({ format: "reelmind-archived-project", version: 1, name: project.name, payload: record.payload }, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(backup);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${project.name.replace(/[^a-z0-9-_]+/gi, "-").toLowerCase() || "archived-project"}.json`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus(`Downloaded archive for "${project.name}".`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not download archived project.");
+    }
+  };
+
   return (
     <main className="site-bg min-h-screen px-4 pb-16 text-white sm:px-6">
       <header className="mx-auto flex max-w-7xl items-center justify-between gap-4 py-5">
@@ -59,7 +74,7 @@ export default function StudioPage() {
         <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl">Make something <span className="gradient-text">beautiful.</span></h1>
         <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Choose a studio to start. Your projects stay in this browser; export a backup from each studio before clearing browser data or switching devices.</p>
       </section>
-      <section className="mx-auto mt-8 grid max-w-7xl gap-4 md:grid-cols-3">
+      <section className="mx-auto mt-8 grid max-w-7xl gap-4 md:grid-cols-2">
         {studios.map((studio) => (
           <article key={studio.id} className="glass flex flex-col rounded-3xl p-6">
             <p className="text-xs font-bold uppercase tracking-[.18em] text-fuchsia-300">{studioNames[studio.id]}</p>
@@ -78,11 +93,20 @@ export default function StudioPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((project) => (
               <article key={project.id} className="glass flex items-center gap-3 rounded-2xl p-4">
-                <Link href={`${studioLinks[project.studio]}?project=${encodeURIComponent(project.id)}`} className="min-w-0 flex-1">
-                  <span className="block truncate font-bold">{project.name}</span>
-                  <span className="mt-1 block text-xs text-fuchsia-200">{studioNames[project.studio]}</span>
-                  <span className="mt-1 block text-[10px] text-zinc-500">Updated {new Date(project.updatedAt).toLocaleString()}</span>
-                </Link>
+                {project.studio === "anime" ? (
+                  <div className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{project.name}</span>
+                    <span className="mt-1 block text-xs text-amber-200">{studioNames[project.studio]} · editing has been removed</span>
+                    <span className="mt-1 block text-[10px] text-zinc-500">Updated {new Date(project.updatedAt).toLocaleString()} · download a copy or delete</span>
+                    <button onClick={() => void downloadArchivedProject(project)} className="mt-2 rounded-lg border border-white/10 px-3 py-1.5 text-xs hover:bg-white/5">Download archive</button>
+                  </div>
+                ) : (
+                  <Link href={`${studioLinks[project.studio]}?project=${encodeURIComponent(project.id)}`} className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{project.name}</span>
+                    <span className="mt-1 block text-xs text-fuchsia-200">{studioNames[project.studio]}</span>
+                    <span className="mt-1 block text-[10px] text-zinc-500">Updated {new Date(project.updatedAt).toLocaleString()}</span>
+                  </Link>
+                )}
                 <button onClick={() => void removeProject(project)} aria-label={`Delete ${project.name}`} className="rounded-lg border border-white/10 px-3 py-2 text-sm text-rose-300 hover:bg-rose-400/10">×</button>
               </article>
             ))}

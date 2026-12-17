@@ -1,5 +1,7 @@
-export type WorkspaceStudio = "design" | "shorts" | "anime";
-export type WorkspaceProjectSummary = { id: string; name: string; studio: WorkspaceStudio; updatedAt: number };
+export type WorkspaceStudio = "design" | "shorts";
+export type ArchivedWorkspaceStudio = "anime";
+export type WorkspaceProjectStudio = WorkspaceStudio | ArchivedWorkspaceStudio;
+export type WorkspaceProjectSummary = { id: string; name: string; studio: WorkspaceProjectStudio; updatedAt: number };
 export type WorkspaceProjectRecord = WorkspaceProjectSummary & { payload: unknown };
 
 const DATABASE = "reelmind-local-workspace";

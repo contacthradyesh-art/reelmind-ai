@@ -9,7 +9,7 @@ export type StoredEditorProject = {
   scenes: unknown[];
   activeSceneId: string;
   activeLayerId: string;
-  aspect: "9:16" | "1:1" | "16:9";
+  aspect: "9:16" | "4:5" | "1:1" | "3:4" | "2:3" | "3:2" | "16:9";
   musicUrl: string;
   musicName: string;
   savedAt: number;

@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 
-type Studio = "workspace" | "design" | "shorts" | "anime";
+type Studio = "workspace" | "design" | "shorts";
 
 const studios: Array<{ id: Studio; label: string; href: string }> = [
   { id: "workspace", label: "Workspace", href: "/studio" },
   { id: "design", label: "Design", href: "/editor" },
-  { id: "shorts", label: "2D Shorts", href: "/shorts-studio" },
-  { id: "anime", label: "Anime Story", href: "/anime-studio" }
+  { id: "shorts", label: "2D Shorts", href: "/shorts-studio" }
 ];
 
 export default function StudioSwitcher({ active }: { active: Studio }) {

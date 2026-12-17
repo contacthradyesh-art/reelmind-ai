@@ -24,7 +24,16 @@ import {
 } from "@/lib/editor/project-storage";
 
 type AnimationName = "fade" | "slide" | "pop" | "bounce" | "float" | "spin" | "shake" | "pulse";
-type AspectRatio = "9:16" | "1:1" | "16:9";
+type AspectRatio = "9:16" | "4:5" | "1:1" | "3:4" | "2:3" | "3:2" | "16:9";
+const aspectOptions: Array<{ value: AspectRatio; label: string }> = [
+  { value: "9:16", label: "Story · 9:16" },
+  { value: "4:5", label: "Social post · 4:5" },
+  { value: "1:1", label: "Square · 1:1" },
+  { value: "3:4", label: "Portrait · 3:4" },
+  { value: "2:3", label: "Poster · 2:3" },
+  { value: "3:2", label: "Landscape · 3:2" },
+  { value: "16:9", label: "Presentation · 16:9" }
+];
 type TextLayer = { id: string; text: string; color: string; fontFamily: string; fontSize: number; x: number; y: number; animation: AnimationName; scale: number; rotation?: number; outlineColor: string; outlineWidth: number; backgroundColor: string };
 type Scene = { id: string; name: string; background: string; duration: number; layers: TextLayer[]; photoUrl?: string; photoName?: string; photoSide?: "left" | "right"; photoX?: number; photoY?: number; photoScale?: number; photoRotation?: number };
 type ProjectState = { scenes: Scene[]; activeSceneId: string; activeLayerId: string; aspect: AspectRatio };
@@ -55,7 +64,21 @@ function buildFullReel(template: Scene): Scene[] {
 type TemplateRow = [text: string, color: string, font: string, size: number, y: number, animation: AnimationName];
 type RawTemplate = [title: string, category: string, description: string, color1: string, color2: string, rows: TemplateRow[]];
 const rawViralTemplates: RawTemplate[] = [["Beat Drop Reveal","Trending","Bold intro + reveal","#09090b","#7c3aed",[["WAIT FOR IT","#ffffff","Anton",78,37,"pop"],["THE REVEAL 🔥","#facc15","Anton",54,58,"bounce"]]],["Photo Dump","Photo","Memories in a clean frame","#fce7f3","#c4b5fd",[["little moments","#3b0764","Dancing Script",76,22,"fade"],["BIG MEMORIES","#ffffff","Anton",54,77,"slide"]]],["Cinematic Intro","Cinematic","Dark movie-title look","#020617","#334155",[["YOUR STORY","#f8fafc","Georgia",68,43,"fade"],["A FILM BY YOU","#cbd5e1","Poppins",26,53,"slide"]]],["POV Story","Story","Relatable POV opener","#0f172a","#0e7490",[["POV:","#67e8f9","Anton",92,35,"pop"],["YOU FINALLY DID IT","#ffffff","Poppins",42,52,"slide"]]],["Glow Up","Transformation","Before / after reveal","#18181b","#be185d",[["BEFORE","#fda4af","Anton",72,34,"fade"],["AFTER ✨","#ffffff","Anton",82,58,"pop"]]],["Motivation","Quotes","High-contrast motivation","#111827","#374151",[["NO EXCUSES.","#facc15","Anton",78,39,"pop"],["JUST START.","#ffffff","Anton",66,57,"slide"]]],["Hindi Shayari","Hindi","Poetry / status card","#312e81","#9d174d",[["कुछ बातें","#fef3c7","Poppins",62,38,"fade"],["दिल में रहती हैं…","#ffffff","Poppins",54,54,"float"]]],["Sad Aesthetic","Mood","Soft melancholic mood","#111827","#475569",[["some nights","#e2e8f0","Dancing Script",82,42,"fade"],["feel heavier.","#cbd5e1","Georgia",52,56,"float"]]],["Funny Meme","Meme","Big reaction caption","#fef08a","#fb923c",[["ME: SLEEP EARLY","#18181b","Anton",52,36,"pop"],["ME AT 3 AM 😂","#7f1d1d","Anton",50,58,"shake"]]],["Podcast Clip","Creator","Quote card for talking clips","#18181b","#581c87",[["LET ME TELL YOU","#e879f9","Anton",56,31,"slide"],["ONE IMPORTANT THING…","#ffffff","Poppins",42,47,"fade"]]],["Mini Vlog","Vlog","Daily recap title","#fef3c7","#fdba74",[["a day with me","#7c2d12","Dancing Script",78,36,"pop"],["MINI VLOG ☀","#431407","Anton",48,54,"slide"]]],["Travel Postcard","Travel","Destination title","#0f766e","#bae6fd",[["TAKE ME","#ffffff","Anton",76,38,"pop"],["SOMEWHERE NEW","#083344","Poppins",40,54,"slide"]]],["Fashion Lookbook","Fashion","Editorial clean type","#f5f5f4","#a8a29e",[["YOUR STYLE","#1c1917","Anton",74,38,"fade"],["YOUR RULES","#7f1d1d","Georgia",44,54,"slide"]]],["Product Showcase","Business","Minimal product promo","#eff6ff","#c7d2fe",[["MEET YOUR","#1e1b4b","Poppins",46,34,"fade"],["NEW FAVOURITE","#4338ca","Anton",64,49,"pop"],["AVAILABLE NOW","#312e81","Poppins",26,63,"slide"]]],["Food Reel","Food","Tasty title card","#7f1d1d","#f97316",[["GOOD FOOD","#fff7ed","Anton",82,40,"pop"],["GOOD MOOD 😋","#ffedd5","Poppins",38,57,"bounce"]]],["Study With Me","Study","Study motivation aesthetic","#164e63","#a7f3d0",[["FOCUS MODE","#ecfeff","Anton",72,39,"pop"],["one page at a time.","#083344","Dancing Script",52,57,"float"]]],["Gaming Hype","Gaming","Neon gamer intro","#09090b","#14532d",[["GAME ON","#4ade80","Anton",90,39,"shake"],["LEVEL UP ⚡","#ffffff","Anton",54,58,"pulse"]]],["Event Countdown","Event","Launch / event teaser","#4c0519","#be123c",[["COMING SOON","#ffffff","Anton",76,40,"pop"],["GET READY ✨","#fda4af","Poppins",40,57,"pulse"]]],["Birthday Wishes","Celebration","Bright celebration card","#7e22ce","#ec4899",[["HAPPY BIRTHDAY 🎂","#ffffff","Anton",58,40,"bounce"],["MAKE A WISH","#fef08a","Poppins",40,57,"pop"]]],["Bestie Memories","Friends","Friendship photo story","#fce7f3","#f9a8d4",[["MY PEOPLE","#831843","Anton",68,35,"pop"],["my safe place ♡","#9d174d","Dancing Script",56,54,"float"]]],["Quote of the Day","Quotes","Minimal daily quote","#f5f5f4","#d6d3d1",[["REMEMBER","#292524","Anton",62,36,"fade"],["small steps count.","#7c2d12","Dancing Script",68,53,"slide"]]]];
-const viralTemplates: ViralTemplate[] = rawViralTemplates.map((template, index) => {
+const extraTemplates: RawTemplate[] = [
+  ["Cafe Menu", "Food", "Warm menu board for a cafe special", "#451a03", "#c2410c", [["TODAY'S SPECIAL", "#fed7aa", "Anton", 55, 34, "fade"], ["FRESH · LOCAL · GOOD", "#fff7ed", "Poppins", 25, 55, "slide"]]],
+  ["Beauty Launch", "Business", "Bright beauty-product reveal", "#831843", "#f472b6", [["YOUR NEW GLOW", "#fff1f2", "Anton", 64, 36, "pop"], ["DROP 01 · OUT NOW", "#fef08a", "Poppins", 27, 58, "fade"]]],
+  ["Wedding Invite", "Events", "Elegant invitation announcement", "#14532d", "#d4a373", [["SAVE THE DATE", "#fef3c7", "Georgia", 54, 35, "fade"], ["A DAY TO REMEMBER", "#ffffff", "Dancing Script", 46, 58, "float"]]],
+  ["Property Tour", "Business", "Modern home listing cover", "#0f172a", "#64748b", [["FIND YOUR PLACE", "#ffffff", "Anton", 62, 38, "slide"], ["OPEN HOUSE · SUNDAY", "#bae6fd", "Poppins", 25, 58, "fade"]]],
+  ["Workshop Invite", "Events", "Clear title card for a workshop", "#312e81", "#7c3aed", [["LEARN SOMETHING NEW", "#ffffff", "Anton", 50, 37, "pop"], ["LIVE WORKSHOP · JOIN US", "#ddd6fe", "Poppins", 25, 59, "fade"]]],
+  ["Book Release", "Publishing", "Literary announcement with a calm mood", "#292524", "#a16207", [["A NEW CHAPTER", "#fef3c7", "Georgia", 64, 38, "fade"], ["AVAILABLE NOW", "#ffffff", "Poppins", 26, 60, "slide"]]],
+  ["Wellness Check-in", "Wellness", "Soft mindful reminder", "#064e3b", "#6ee7b7", [["TAKE A BREATH", "#ecfdf5", "Dancing Script", 66, 39, "float"], ["YOU'RE DOING FINE", "#064e3b", "Poppins", 28, 61, "fade"]]],
+  ["Creator Portfolio", "Creator", "Personal creator intro", "#0f172a", "#7c3aed", [["MADE BY ME", "#ffffff", "Anton", 78, 35, "pop"], ["DESIGN · VIDEO · IDEAS", "#c4b5fd", "Poppins", 24, 58, "slide"]]],
+  ["School Fair", "Education", "Colorful school-event announcement", "#1e3a8a", "#38bdf8", [["SCHOOL FAIR", "#ffffff", "Anton", 72, 36, "bounce"], ["GAMES · FOOD · FUN", "#fef08a", "Poppins", 28, 59, "fade"]]],
+  ["Home Refresh", "Lifestyle", "A simple interior inspiration cover", "#44403c", "#d6d3d1", [["A FRESH START", "#fafaf9", "Georgia", 62, 37, "fade"], ["SMALL CHANGES, BIG FEELING", "#fef3c7", "Poppins", 24, 60, "float"]]],
+  ["Sale Weekend", "Business", "High-contrast weekend offer", "#7f1d1d", "#ef4444", [["WEEKEND SALE", "#ffffff", "Anton", 76, 35, "shake"], ["UP TO 40% OFF", "#fde047", "Poppins", 34, 60, "pop"]]],
+  ["Travel Guide", "Travel", "Destination guide teaser", "#164e63", "#67e8f9", [["A GUIDE TO", "#ecfeff", "Poppins", 36, 36, "fade"], ["SOMEWHERE SLOW", "#ffffff", "Anton", 62, 56, "slide"]]]
+];
+const viralTemplates: ViralTemplate[] = [...rawViralTemplates, ...extraTemplates].map((template, index) => {
   const [title, category, description, color1, color2, layerRows] = template;
   return {
     title,
@@ -73,10 +96,15 @@ const viralTemplates: ViralTemplate[] = rawViralTemplates.map((template, index) 
     },
   };
 });
+const templateCategories = ["All", ...Array.from(new Set(viralTemplates.map((template) => template.category)))];
 
 const ratioDimensions: Record<AspectRatio, { width: number; height: number }> = {
   "9:16": { width: 1080, height: 1920 },
+  "4:5": { width: 1080, height: 1350 },
   "1:1": { width: 1080, height: 1080 },
+  "3:4": { width: 1080, height: 1440 },
+  "2:3": { width: 1000, height: 1500 },
+  "3:2": { width: 1500, height: 1000 },
   "16:9": { width: 1920, height: 1080 }
 };
 const iconByPanel: Record<string, string> = { Projects: "▣", Templates: "▦", Layouts: "▥", Text: "T", Stickers: "✦", Media: "▧", "Brand Kit": "◈", Audio: "♫", Scenes: "▤" };
@@ -120,7 +148,7 @@ function isEditorBrandKit(value: unknown): value is EditorBrandKit {
 function isStoredProject(value: unknown): value is StoredEditorProject {
   return isRecord(value) && Array.isArray(value.scenes) && value.scenes.length > 0 && value.scenes.every(isScene) &&
     typeof value.activeSceneId === "string" && typeof value.activeLayerId === "string" &&
-    (value.aspect === "9:16" || value.aspect === "1:1" || value.aspect === "16:9") &&
+    aspectOptions.some((option) => option.value === value.aspect) &&
     typeof value.musicUrl === "string" && typeof value.musicName === "string" &&
     (value.brandKit === undefined || isEditorBrandKit(value.brandKit));
 }
@@ -150,6 +178,8 @@ export default function EditorPage() {
   const [savedProjectId, setSavedProjectId] = useState("");
   const [savedProjects, setSavedProjects] = useState<SavedEditorProjectSummary[]>([]);
   const [brandKit, setBrandKit] = useState<EditorBrandKit>(defaultBrandKit);
+  const [templateQuery, setTemplateQuery] = useState("");
+  const [templateCategory, setTemplateCategory] = useState("All");
   const [isPlaying, setIsPlaying] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [playhead, setPlayhead] = useState(0);
@@ -181,7 +211,7 @@ export default function EditorPage() {
           setScenes(restoredScenes);
           setActiveSceneId(projectToRestore.activeSceneId || restoredScenes[0].id);
           setActiveLayerId(projectToRestore.activeLayerId || restoredScenes[0].layers[0]?.id || "");
-          setAspect(projectToRestore.aspect || "9:16");
+          setAspect(aspectOptions.some((option) => option.value === projectToRestore.aspect) ? projectToRestore.aspect : "9:16");
           setMusicUrl(projectToRestore.musicUrl || "");
           setMusicName(projectToRestore.musicName || "");
           setProjectName(projectToRestore.name || "Untitled project");
@@ -224,6 +254,10 @@ export default function EditorPage() {
   const activeLayer = activeScene.layers.find((layer) => layer.id === activeLayerId) ?? activeScene.layers[0];
   const totalDuration = useMemo(() => scenes.reduce((sum, scene) => sum + scene.duration, 0), [scenes]);
   const dimensions = ratioDimensions[aspect];
+  const visibleTemplates = viralTemplates.filter((template) =>
+    (templateCategory === "All" || template.category === templateCategory) &&
+    `${template.title} ${template.category} ${template.description}`.toLowerCase().includes(templateQuery.trim().toLowerCase())
+  );
 
   const remember = () => {
     setHistory((items) => [...items.slice(-39), { scenes, activeSceneId, activeLayerId, aspect }]);
@@ -424,7 +458,7 @@ export default function EditorPage() {
     setScenes(importedScenes);
     setActiveSceneId(importedScenes.some((scene) => scene.id === project.activeSceneId) ? project.activeSceneId : importedScenes[0].id);
     setActiveLayerId(importedScenes.flatMap((scene) => scene.layers).some((layer) => layer.id === project.activeLayerId) ? project.activeLayerId : importedScenes[0].layers[0]?.id ?? "");
-    setAspect(project.aspect === "1:1" || project.aspect === "16:9" ? project.aspect : "9:16");
+    setAspect(aspectOptions.some((option) => option.value === project.aspect) ? project.aspect : "9:16");
     setMusicUrl(project.musicUrl || "");
     setMusicName(project.musicName || "");
     setProjectName(project.name || "Untitled project");
@@ -499,6 +533,30 @@ export default function EditorPage() {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus("Project backup downloaded. Keep it on your device to restore later.");
+  };
+  const exportCurrentDesign = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      setStatus("Design preview is not ready yet.");
+      return;
+    }
+    try {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          setStatus("Could not export this design as PNG.");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `${activeScene.name.replace(/[^a-z0-9-_]+/gi, "-").toLowerCase() || "design"}.png`;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus("Current design downloaded as a high-resolution PNG.");
+      }, "image/png");
+    } catch (error) {
+      setStatus(error instanceof Error ? `PNG export failed: ${error.message}` : "PNG export failed.");
+    }
   };
   const importProjectBackup = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -676,15 +734,15 @@ export default function EditorPage() {
       <header className="editor-topbar">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/" aria-label="Back to home" className="editor-logo">R</Link>
-          <div className="min-w-0"><div className="truncate text-sm font-extrabold tracking-tight">ReelMind <span className="text-fuchsia-300">Creative Studio</span></div><div className="truncate text-[10px] text-zinc-500">{projectName} · saved on this device</div></div>
+          <div className="min-w-0"><div className="truncate text-sm font-extrabold tracking-tight">ReelMind <span className="text-fuchsia-300">Design Studio</span></div><div className="truncate text-[10px] text-zinc-500">{projectName} · saved on this device</div></div>
         </div>
         <div className="flex items-center gap-2">
           <StudioSwitcher active="design" />
           <label className="sr-only" htmlFor="aspectRatio">Canvas ratio</label>
-          <select id="aspectRatio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select hidden sm:block"><option>9:16</option><option>1:1</option><option>16:9</option></select>
+          <select id="aspectRatio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select hidden sm:block">{aspectOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
           <button title="Undo" onClick={undo} disabled={!history.length} className="editor-tool-btn">↶</button>
           <button title="Redo" onClick={redo} disabled={!future.length} className="editor-tool-btn">↷</button>
-          <button onClick={generateVideo} disabled={isExporting || isPlaying} className="editor-export">{isExporting ? "Exporting…" : "↥ Export"}</button>
+          <button onClick={generateVideo} disabled={isExporting || isPlaying} className="editor-export">{isExporting ? "Exporting…" : "↥ Export MP4"}</button>
         </div>
       </header>
 
@@ -715,10 +773,13 @@ export default function EditorPage() {
               </div>
             </div>}
             {panel === "Templates" && <div className="space-y-3">
-              <div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-400/5 p-3"><b className="text-sm">20+ full-reel templates</b><p className="mt-1 text-xs leading-5 text-zinc-400">Har template mein Hook → Main moment → Outro/CTA scenes load honge. Apna text, character, photo aur music customize karo.</p></div>
-              {viralTemplates.map((template, index) => <button key={template.title} onClick={() => applyTemplate(buildFullReel(template.scene))} className="template-tile w-full text-left">
+              <div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-400/5 p-3"><b className="text-sm">{viralTemplates.length}+ original templates</b><p className="mt-1 text-xs leading-5 text-zinc-400">Choose a style and load an editable 3-page design. Search by name or browse categories.</p></div>
+              <input className="editor-input" aria-label="Search templates" placeholder="Search templates…" value={templateQuery} onChange={(event) => setTemplateQuery(event.target.value)} />
+              <select aria-label="Template category" className="editor-select w-full" value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>{templateCategories.map((category) => <option key={category}>{category}</option>)}</select>
+              {visibleTemplates.length === 0 && <p className="rounded-xl border border-white/10 p-4 text-xs text-zinc-400">No templates match that search. Try another word or category.</p>}
+              {visibleTemplates.map((template) => <button key={template.title} onClick={() => applyTemplate(buildFullReel(template.scene))} className="template-tile w-full text-left">
                 <span className="template-swatch flex items-center justify-center text-center text-[11px] font-black leading-tight" style={{ background: template.scene.background, color: template.scene.layers[0]?.color ?? "#fff" }}>{template.scene.layers.slice(0, 2).map((layer) => layer.text).join("\n")}</span>
-                <span className="min-w-0"><b>{String(index + 1).padStart(2, "0")}. {template.title}</b><small>{template.category} · {template.description}</small></span>
+                <span className="min-w-0"><b>{template.title}</b><small>{template.category} · {template.description}</small></span>
               </button>)}
               <button onClick={() => applyTemplate(starterScenes)} className="template-tile w-full text-left"><span className="template-swatch bg-gradient-to-br from-rose-950 via-rose-800 to-orange-100">HEY<br />Guys</span><span><b>Classic reaction · 3 scenes</b><small>Original multi-scene starter project</small></span></button>
               <p className="text-xs leading-5 text-zinc-500">Trend-inspired original layouts, not a guarantee of virality. Use your own or licensed photos, clips and audio.</p>
@@ -758,8 +819,8 @@ export default function EditorPage() {
         </aside>
 
         <section className="editor-stage">
-          <div className="stage-toolbar"><div><span className="text-xs font-bold text-zinc-300">Preview</span><span className="ml-2 text-[10px] text-zinc-600">{dimensions.width} × {dimensions.height}</span></div><div className="flex items-center gap-2"><select aria-label="Canvas ratio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select sm:hidden"><option>9:16</option><option>1:1</option><option>16:9</option></select><span className="hidden rounded-md bg-white/5 px-2 py-1 text-[10px] text-zinc-500 sm:inline">{aspect}</span><button onClick={playPreview} disabled={isExporting} className="editor-play">{isPlaying ? "Ⅱ Pause" : "▶ Play"}</button></div></div>
-          <div className="stage-canvas-area"><div className="stage-glow" /><div className="stage-canvas-wrap relative" style={canvasStyle}><canvas ref={canvasRef} width={dimensions.width} height={dimensions.height} className="h-full w-full rounded-lg object-contain" aria-label="Video canvas preview" /><InteractiveCanvasOverlay layers={activeScene.layers} canvasWidth={dimensions.width} canvasHeight={dimensions.height} activeLayerId={selectedTarget === "photo" ? "__photo__" : activeLayerId} photoName={activeScene.photoName} photoSide={activeScene.photoSide} photoTransform={{ x: activeScene.photoX ?? (activeScene.photoSide === "left" ? 30 : 70), y: activeScene.photoY ?? 50, scale: activeScene.photoScale ?? 1, rotation: activeScene.photoRotation ?? 0 }} onSelectLayer={(id) => { setSelectedTarget("layer"); setActiveLayerId(id); }} onTransformLayer={(id, patch) => { setScenes((items) => items.map((scene) => scene.id !== activeSceneId ? scene : { ...scene, layers: scene.layers.map((layer) => layer.id === id ? { ...layer, ...patch } : layer) })); setDownloadUrl(""); }} onSelectPhoto={() => setSelectedTarget("photo")} onGestureStart={remember} onTransformPhoto={(patch) => { setSelectedTarget("photo"); setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, photoX: patch.x, photoY: patch.y, photoScale: patch.scale, photoRotation: patch.rotation } : scene)); setDownloadUrl(""); }} disabled={isPlaying || isExporting} /></div></div>
+          <div className="stage-toolbar"><div><span className="text-xs font-bold text-zinc-300">Preview</span><span className="ml-2 text-[10px] text-zinc-600">{dimensions.width} × {dimensions.height}</span></div><div className="flex items-center gap-2"><select aria-label="Canvas ratio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select sm:hidden">{aspectOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><span className="hidden rounded-md bg-white/5 px-2 py-1 text-[10px] text-zinc-500 sm:inline">{aspect}</span><button onClick={exportCurrentDesign} className="editor-play">↓ PNG</button><button onClick={playPreview} disabled={isExporting} className="editor-play">{isPlaying ? "Ⅱ Pause" : "▶ Play"}</button></div></div>
+          <div className="stage-canvas-area"><div className="stage-glow" /><div className="stage-canvas-wrap relative" style={canvasStyle}><canvas ref={canvasRef} width={dimensions.width} height={dimensions.height} className="h-full w-full rounded-lg object-contain" aria-label="Design canvas preview" /><InteractiveCanvasOverlay layers={activeScene.layers} canvasWidth={dimensions.width} canvasHeight={dimensions.height} activeLayerId={selectedTarget === "photo" ? "__photo__" : activeLayerId} photoName={activeScene.photoName} photoSide={activeScene.photoSide} photoTransform={{ x: activeScene.photoX ?? (activeScene.photoSide === "left" ? 30 : 70), y: activeScene.photoY ?? 50, scale: activeScene.photoScale ?? 1, rotation: activeScene.photoRotation ?? 0 }} onSelectLayer={(id) => { setSelectedTarget("layer"); setActiveLayerId(id); }} onTransformLayer={(id, patch) => { setScenes((items) => items.map((scene) => scene.id !== activeSceneId ? scene : { ...scene, layers: scene.layers.map((layer) => layer.id === id ? { ...layer, ...patch } : layer) })); setDownloadUrl(""); }} onSelectPhoto={() => setSelectedTarget("photo")} onGestureStart={remember} onTransformPhoto={(patch) => { setSelectedTarget("photo"); setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, photoX: patch.x, photoY: patch.y, photoScale: patch.scale, photoRotation: patch.rotation } : scene)); setDownloadUrl(""); }} disabled={isPlaying || isExporting} /></div></div>
           <div className="stage-footnote"><span>◉ Browser preview</span><span>Drag layers to move · corner handle to scale · top handle to rotate</span></div>
         </section>
 
