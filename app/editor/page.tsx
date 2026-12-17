@@ -208,9 +208,8 @@ export default function EditorPage() {
         const linkedProject = linkedProjectId ? await loadNamedEditorProject(linkedProjectId) : undefined;
         if (cancelled) return;
         const searchParams = new URLSearchParams(window.location.search);
-        const requestedSize = searchParams.get("size");
+        const requestedAspect = aspectOptions.find((option) => option.value === searchParams.get("size"))?.value;
         const requestedCategory = searchParams.get("category");
-        if (aspectOptions.some((option) => option.value === requestedSize)) setAspect(requestedSize as AspectRatio);
         if (requestedCategory && templateCategories.includes(requestedCategory)) setTemplateCategory(requestedCategory);
         setPanel(searchParams.get("start") === "blank" ? "Scenes" : "Templates");
         if (storedBrandKit && isEditorBrandKit(storedBrandKit)) setBrandKit(storedBrandKit);
@@ -229,6 +228,7 @@ export default function EditorPage() {
           if (projectToRestore.brandKit && isEditorBrandKit(projectToRestore.brandKit)) setBrandKit(projectToRestore.brandKit);
           setStatus(linkedProject ? `Opened "${linkedProject.name}" from this device.` : "Draft restored from this device.");
         }
+        if (requestedAspect) setAspect(requestedAspect);
       } catch (error) {
         console.warn("ReelMind local draft restore failed:", error);
         if (!cancelled) setStatus("Local autosave is unavailable in this browser session.");
