@@ -15,9 +15,11 @@ const studioNames: Record<WorkspaceProjectStudio, string> = {
   anime: "Archived project"
 };
 
-const studios: Array<{ id: WorkspaceStudio; title: string; description: string; action: string }> = [
-  { id: "design", title: "Design Studio", description: "Templates, text and photo layers, stickers, layouts, brand kit and MP4 export.", action: "Create a design" },
-  { id: "shorts", title: "2D Shorts Studio", description: "Scripted scenes, animated characters, captions, audio and WebM export.", action: "Create a short" }
+const designFormats = [
+  { title: "Social post", detail: "4:5 · Instagram & Facebook", size: "4:5", category: "Social" },
+  { title: "Story", detail: "9:16 · Reels & stories", size: "9:16", category: "Story" },
+  { title: "Poster", detail: "2:3 · Print & events", size: "2:3", category: "Events" },
+  { title: "Presentation", detail: "16:9 · Slides & thumbnails", size: "16:9", category: "Creator" }
 ];
 
 export default function StudioPage() {
@@ -70,19 +72,32 @@ export default function StudioPage() {
         <StudioSwitcher active="workspace" />
       </header>
       <section className="mx-auto max-w-7xl">
-        <p className="text-xs font-bold uppercase tracking-[.25em] text-fuchsia-300">Personal workspace · Saved on this device</p>
-        <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl">Make something <span className="gradient-text">beautiful.</span></h1>
-        <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Choose a studio to start. Your projects stay in this browser; export a backup from each studio before clearing browser data or switching devices.</p>
+        <p className="text-xs font-bold uppercase tracking-[.25em] text-fuchsia-300">Your workspace · Saved on this device</p>
+        <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl">What would you like to <span className="gradient-text">make?</span></h1>
+        <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">Pick a ready-made size to start designing, or continue a project below. Your work saves in this browser.</p>
       </section>
-      <section className="mx-auto mt-8 grid max-w-7xl gap-4 md:grid-cols-2">
-        {studios.map((studio) => (
-          <article key={studio.id} className="glass flex flex-col rounded-3xl p-6">
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-fuchsia-300">{studioNames[studio.id]}</p>
-            <h2 className="mt-3 text-2xl font-black">{studio.title}</h2>
-            <p className="mt-2 flex-1 text-sm leading-6 text-zinc-400">{studio.description}</p>
-            <Link href={studioLinks[studio.id]} className="gradient-button mt-5 rounded-xl px-4 py-3 text-center text-sm font-bold">{studio.action} →</Link>
-          </article>
-        ))}
+      <section className="mx-auto mt-8 max-w-7xl">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-xl font-bold">Start a design</h2>
+          <Link href="/editor?start=blank" className="text-sm font-semibold text-fuchsia-200 hover:text-white">Blank page →</Link>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {designFormats.map((format) => (
+            <Link key={format.title} href={`/editor?size=${encodeURIComponent(format.size)}&category=${encodeURIComponent(format.category)}`} className="glass group rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-fuchsia-300/40">
+              <span className="grid aspect-[4/3] place-items-center rounded-xl bg-gradient-to-br from-violet-950 via-fuchsia-900 to-rose-700 text-3xl font-black text-white/90">{format.size}</span>
+              <b className="mt-3 block">{format.title}</b>
+              <span className="mt-1 block text-xs text-zinc-400">{format.detail}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+      <section className="mx-auto mt-7 grid max-w-7xl gap-3 sm:grid-cols-2">
+        <Link href="/shorts-studio" className="glass flex items-center justify-between gap-4 rounded-2xl p-5 transition hover:border-pink-300/40">
+          <span><b className="block">Make an animated short</b><span className="mt-1 block text-xs text-zinc-400">Create a story with characters, voice and captions.</span></span><span className="text-xl text-pink-200">→</span>
+        </Link>
+        <Link href="/editor" className="glass flex items-center justify-between gap-4 rounded-2xl p-5 transition hover:border-fuchsia-300/40">
+          <span><b className="block">See all templates</b><span className="mt-1 block text-xs text-zinc-400">Search designs and browse by category.</span></span><span className="text-xl text-fuchsia-200">→</span>
+        </Link>
       </section>
       <section className="mx-auto mt-10 max-w-7xl">
         <div className="mb-4 flex items-end justify-between gap-4">

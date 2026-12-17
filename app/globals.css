@@ -25,6 +25,8 @@ button:disabled { cursor:not-allowed; }
 .editor-tool-btn { display:grid;place-items:center;min-width:35px;height:35px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#171421;color:#d7d1e4;font-size:19px;transition:.2s; }
 .editor-tool-btn:hover:not(:disabled) { background:#292238;border-color:#a855f755; }
 .editor-tool-btn:disabled { opacity:.28; }
+.editor-save { border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:9px 13px;background:#171421;color:#e8e3f1;font-size:12px;font-weight:700;white-space:nowrap; }
+.editor-save:hover { background:#292238;border-color:#c084fc66; }
 .editor-export { border:1px solid #d946ef55;border-radius:10px;padding:10px 16px;background:linear-gradient(110deg,#9333ea,#c02678);font-size:12px;font-weight:800;box-shadow:0 5px 22px #a855f72b;white-space:nowrap; }
 .editor-export:disabled { opacity:.6; }
 .editor-workspace { display:grid;grid-template-columns:300px minmax(300px,1fr) 270px;min-height:0;height:calc(100dvh - 68px - 220px);max-height:none;flex:1 1 auto;overflow:hidden; }
@@ -117,6 +119,7 @@ button:disabled { cursor:not-allowed; }
   .editor-properties.mobile-properties-open { position:fixed;z-index:51;right:0;bottom:0;left:0;display:block;max-height:75svh;overflow-y:auto;border:1px solid #ffffff19;border-radius:22px 22px 0 0;background:#15111f;padding:20px 18px max(28px,env(safe-area-inset-bottom));box-shadow:0 -20px 80px #0009; }
 }
 @media (max-width:420px) {
+  .editor-save { padding:8px 10px;font-size:11px; }
   .editor-export { padding:9px 11px;font-size:11px; }
   .editor-tool-btn { min-width:31px;height:32px; }
   .editor-logo { width:33px;height:33px; }

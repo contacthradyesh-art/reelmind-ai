@@ -76,6 +76,9 @@ const extraTemplates: RawTemplate[] = [
   ["School Fair", "Education", "Colorful school-event announcement", "#1e3a8a", "#38bdf8", [["SCHOOL FAIR", "#ffffff", "Anton", 72, 36, "bounce"], ["GAMES · FOOD · FUN", "#fef08a", "Poppins", 28, 59, "fade"]]],
   ["Home Refresh", "Lifestyle", "A simple interior inspiration cover", "#44403c", "#d6d3d1", [["A FRESH START", "#fafaf9", "Georgia", 62, 37, "fade"], ["SMALL CHANGES, BIG FEELING", "#fef3c7", "Poppins", 24, 60, "float"]]],
   ["Sale Weekend", "Business", "High-contrast weekend offer", "#7f1d1d", "#ef4444", [["WEEKEND SALE", "#ffffff", "Anton", 76, 35, "shake"], ["UP TO 40% OFF", "#fde047", "Poppins", 34, 60, "pop"]]],
+  ["Instagram Quote", "Social", "Bright quote card for your feed", "#4c1d95", "#db2777", [["A LITTLE REMINDER", "#fef3c7", "Poppins", 28, 34, "fade"], ["YOU'VE GOT THIS", "#ffffff", "Anton", 68, 53, "pop"]]],
+  ["Small Business Promo", "Social", "Simple post to introduce your business", "#0f766e", "#14b8a6", [["MADE WITH CARE", "#ffffff", "Anton", 60, 37, "slide"], ["SHOP SMALL · FEEL GOOD", "#ccfbf1", "Poppins", 27, 59, "fade"]]],
+  ["New Post Announcement", "Social", "Tell followers something new is here", "#172554", "#2563eb", [["JUST DROPPED", "#ffffff", "Anton", 72, 39, "pop"], ["TAKE A LOOK →", "#bfdbfe", "Poppins", 30, 60, "fade"]]],
   ["Travel Guide", "Travel", "Destination guide teaser", "#164e63", "#67e8f9", [["A GUIDE TO", "#ecfeff", "Poppins", 36, 36, "fade"], ["SOMEWHERE SLOW", "#ffffff", "Anton", 62, 56, "slide"]]]
 ];
 const viralTemplates: ViralTemplate[] = [...rawViralTemplates, ...extraTemplates].map((template, index) => {
@@ -107,7 +110,8 @@ const ratioDimensions: Record<AspectRatio, { width: number; height: number }> = 
   "3:2": { width: 1500, height: 1000 },
   "16:9": { width: 1920, height: 1080 }
 };
-const iconByPanel: Record<string, string> = { Projects: "▣", Templates: "▦", Layouts: "▥", Text: "T", Stickers: "✦", Media: "▧", "Brand Kit": "◈", Audio: "♫", Scenes: "▤" };
+const iconByPanel: Record<string, string> = { Templates: "▦", Media: "▧", Text: "T", Scenes: "▤", Layouts: "▥", Stickers: "✦", Audio: "♫", "Brand Kit": "◈", Projects: "▣" };
+const panelLabels: Record<string, string> = { Templates: "Templates", Media: "Uploads", Text: "Text", Scenes: "Pages", Layouts: "Layouts", Stickers: "Stickers", Audio: "Music", "Brand Kit": "Brand", Projects: "Projects" };
 const characterPacks = [
   { title: "People", items: ["🧑‍🎤", "🧑‍🚀", "🧑‍🍳", "🧑‍🎓", "🧑‍💻", "🦸", "🧙", "🧛"] },
   { title: "Cute & Animals", items: ["🐱", "🐶", "🐼", "🦊", "🐸", "🐵", "🐰", "🐻"] },
@@ -170,7 +174,7 @@ export default function EditorPage() {
   const [activeLayerId, setActiveLayerId] = useState(starterScenes[0].layers[0].id);
   const [selectedTarget, setSelectedTarget] = useState<"layer" | "photo">("layer");
   const [aspect, setAspect] = useState<AspectRatio>("9:16");
-  const [panel, setPanel] = useState("Scenes");
+  const [panel, setPanel] = useState("Templates");
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [musicUrl, setMusicUrl] = useState("");
   const [musicName, setMusicName] = useState("");
@@ -203,6 +207,12 @@ export default function EditorPage() {
         const linkedProjectId = new URLSearchParams(window.location.search).get("project");
         const linkedProject = linkedProjectId ? await loadNamedEditorProject(linkedProjectId) : undefined;
         if (cancelled) return;
+        const searchParams = new URLSearchParams(window.location.search);
+        const requestedSize = searchParams.get("size");
+        const requestedCategory = searchParams.get("category");
+        if (aspectOptions.some((option) => option.value === requestedSize)) setAspect(requestedSize as AspectRatio);
+        if (requestedCategory && templateCategories.includes(requestedCategory)) setTemplateCategory(requestedCategory);
+        setPanel(searchParams.get("start") === "blank" ? "Scenes" : "Templates");
         if (storedBrandKit && isEditorBrandKit(storedBrandKit)) setBrandKit(storedBrandKit);
         setSavedProjects(projects);
         const projectToRestore = linkedProject ?? saved;
@@ -738,10 +748,11 @@ export default function EditorPage() {
         </div>
         <div className="flex items-center gap-2">
           <StudioSwitcher active="design" />
-          <label className="sr-only" htmlFor="aspectRatio">Canvas ratio</label>
+          <label className="sr-only" htmlFor="aspectRatio">Design size</label>
           <select id="aspectRatio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select hidden sm:block">{aspectOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
-          <button title="Undo" onClick={undo} disabled={!history.length} className="editor-tool-btn">↶</button>
-          <button title="Redo" onClick={redo} disabled={!future.length} className="editor-tool-btn">↷</button>
+          <button title="Undo last change" aria-label="Undo last change" onClick={undo} disabled={!history.length} className="editor-tool-btn">↶</button>
+          <button title="Redo last change" aria-label="Redo last change" onClick={redo} disabled={!future.length} className="editor-tool-btn">↷</button>
+          <button onClick={() => void saveProjectToLibrary()} className="editor-save">Save</button>
           <button onClick={generateVideo} disabled={isExporting || isPlaying} className="editor-export">{isExporting ? "Exporting…" : "↥ Export MP4"}</button>
         </div>
       </header>
@@ -749,10 +760,10 @@ export default function EditorPage() {
       <div className="editor-workspace">
         <aside className="editor-left">
           <nav className="editor-rail" aria-label="Editor tools">
-            {Object.keys(iconByPanel).map((name) => <button key={name} onClick={() => openPanel(name)} className={`editor-rail-btn ${panel === name ? "active" : ""}`}><span>{iconByPanel[name]}</span><small>{name}</small></button>)}
+            {Object.keys(iconByPanel).map((name) => <button key={name} title={panelLabels[name]} aria-label={panelLabels[name]} onClick={() => openPanel(name)} className={`editor-rail-btn ${panel === name ? "active" : ""}`}><span>{iconByPanel[name]}</span><small>{panelLabels[name]}</small></button>)}
           </nav>
           <div className={`editor-content-panel ${mobilePanelOpen ? "mobile-open" : ""}`}>
-            <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-fuchsia-300">Workspace</p><h2 className="mt-1 text-base font-bold">{panel}</h2></div><button className="editor-close sm:hidden" onClick={() => setMobilePanelOpen(false)}>✕</button></div>
+            <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-fuchsia-300">Design tools</p><h2 className="mt-1 text-base font-bold">{panelLabels[panel] ?? panel}</h2></div><button className="editor-close sm:hidden" onClick={() => setMobilePanelOpen(false)}>✕</button></div>
             {panel === "Projects" && <div className="space-y-3">
               <p className="text-xs leading-5 text-zinc-400">Projects stay in this browser on this device. Download a JSON backup before clearing browser data.</p>
               <button onClick={() => void startNewProject()} className="editor-secondary w-full">＋ New project</button>
@@ -773,7 +784,7 @@ export default function EditorPage() {
               </div>
             </div>}
             {panel === "Templates" && <div className="space-y-3">
-              <div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-400/5 p-3"><b className="text-sm">{viralTemplates.length}+ original templates</b><p className="mt-1 text-xs leading-5 text-zinc-400">Choose a style and load an editable 3-page design. Search by name or browse categories.</p></div>
+              <div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-400/5 p-3"><b className="text-sm">Choose a template to get started</b><p className="mt-1 text-xs leading-5 text-zinc-400">Click a design, then replace the text and upload your photo. All {viralTemplates.length} designs are editable.</p></div>
               <input className="editor-input" aria-label="Search templates" placeholder="Search templates…" value={templateQuery} onChange={(event) => setTemplateQuery(event.target.value)} />
               <select aria-label="Template category" className="editor-select w-full" value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>{templateCategories.map((category) => <option key={category}>{category}</option>)}</select>
               {visibleTemplates.length === 0 && <p className="rounded-xl border border-white/10 p-4 text-xs text-zinc-400">No templates match that search. Try another word or category.</p>}
@@ -802,8 +813,8 @@ export default function EditorPage() {
               <button onClick={() => patchLayer({ color: brandKit.colors[0] ?? "#ffffff", fontFamily: brandKit.fontFamily })} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold">Apply primary style to selected text</button>
               <button onClick={() => setBrandKit(defaultBrandKit)} className="editor-secondary w-full">Reset brand kit</button>
             </div>}
-            {panel === "Media" && <div className="space-y-4"><p className="text-xs leading-5 text-zinc-400">Selected scene mein apni image add karo. Template ke empty photo slot mein image fit hogi.</p><label className="upload-box"><span className="text-2xl">＋</span><b>Upload photo</b><small>PNG, JPG, WEBP</small><input type="file" accept="image/*" onChange={handlePhoto} className="sr-only" /></label>{activeScene.photoName && <div className="rounded-xl bg-white/5 p-3 text-xs text-zinc-300">{activeScene.photoName}<button onClick={() => patchScene({ photoUrl: undefined, photoName: undefined })} className="float-right text-rose-300">Remove</button></div>}<label className="label mt-4">Photo placement</label><select className="editor-select w-full" value={activeScene.photoSide ?? "right"} onChange={(e) => patchScene({ photoSide: e.target.value as Scene["photoSide"] })}><option value="left">Left side</option><option value="right">Right side</option></select></div>}
-            {panel === "Audio" && <div className="space-y-4"><div className="rounded-xl border border-white/10 bg-white/[.03] p-3"><div className="mb-2 flex items-center gap-2"><span className="text-xl text-fuchsia-300">♫</span><div><b className="block text-sm">Music track</b><small className="text-xs text-zinc-500">Local audio file</small></div></div><label className="upload-box"><span className="text-2xl">＋</span><b>Upload audio</b><small>MP3, WAV, M4A (browser support varies)</small><input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={handleMusic} className="sr-only" /></label>{musicName && <><p className="mt-3 break-all text-xs text-zinc-300">{musicName}</p><audio key={musicUrl} src={musicUrl} controls preload="metadata" className="mt-3 w-full" /></>}</div><p className="text-xs leading-5 text-zinc-500">Play dabakar music check karein. Timeline preview aur export mein music use hoga. Sirf apna ya licensed audio use karein.</p></div>}
+            {panel === "Media" && <div className="space-y-4"><p className="text-xs leading-5 text-zinc-400">Add your own photo to this page.</p><label className="upload-box"><span className="text-2xl">＋</span><b>Upload photo</b><small>PNG, JPG, WEBP</small><input type="file" accept="image/*" onChange={handlePhoto} className="sr-only" /></label>{activeScene.photoName && <div className="rounded-xl bg-white/5 p-3 text-xs text-zinc-300">{activeScene.photoName}<button onClick={() => patchScene({ photoUrl: undefined, photoName: undefined })} className="float-right text-rose-300">Remove</button></div>}<label className="label mt-4">Photo placement</label><select className="editor-select w-full" value={activeScene.photoSide ?? "right"} onChange={(e) => patchScene({ photoSide: e.target.value as Scene["photoSide"] })}><option value="left">Left side</option><option value="right">Right side</option></select></div>}
+            {panel === "Audio" && <div className="space-y-4"><div className="rounded-xl border border-white/10 bg-white/[.03] p-3"><div className="mb-2 flex items-center gap-2"><span className="text-xl text-fuchsia-300">♫</span><div><b className="block text-sm">Background music</b><small className="text-xs text-zinc-500">Optional · saved on this device</small></div></div><label className="upload-box"><span className="text-2xl">＋</span><b>Choose an audio file</b><small>MP3, WAV, M4A</small><input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={handleMusic} className="sr-only" /></label>{musicName && <><p className="mt-3 break-all text-xs text-zinc-300">{musicName}</p><audio key={musicUrl} src={musicUrl} controls preload="metadata" className="mt-3 w-full" /></>}</div><p className="text-xs leading-5 text-zinc-500">Music is optional. It plays with your preview and export.</p></div>}
             {panel === "Scenes" && <div className="space-y-3">
               <div className="flex items-center justify-between"><span className="text-xs text-zinc-500">{scenes.length} frames</span><button onClick={addScene} className="editor-secondary">＋ Add scene</button></div>
               {scenes.map((scene, index) => <motion.div layout key={scene.id} className={`scene-card ${scene.id === activeSceneId ? "selected" : ""}`}>
@@ -821,13 +832,13 @@ export default function EditorPage() {
         <section className="editor-stage">
           <div className="stage-toolbar"><div><span className="text-xs font-bold text-zinc-300">Preview</span><span className="ml-2 text-[10px] text-zinc-600">{dimensions.width} × {dimensions.height}</span></div><div className="flex items-center gap-2"><select aria-label="Canvas ratio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select sm:hidden">{aspectOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><span className="hidden rounded-md bg-white/5 px-2 py-1 text-[10px] text-zinc-500 sm:inline">{aspect}</span><button onClick={exportCurrentDesign} className="editor-play">↓ PNG</button><button onClick={playPreview} disabled={isExporting} className="editor-play">{isPlaying ? "Ⅱ Pause" : "▶ Play"}</button></div></div>
           <div className="stage-canvas-area"><div className="stage-glow" /><div className="stage-canvas-wrap relative" style={canvasStyle}><canvas ref={canvasRef} width={dimensions.width} height={dimensions.height} className="h-full w-full rounded-lg object-contain" aria-label="Design canvas preview" /><InteractiveCanvasOverlay layers={activeScene.layers} canvasWidth={dimensions.width} canvasHeight={dimensions.height} activeLayerId={selectedTarget === "photo" ? "__photo__" : activeLayerId} photoName={activeScene.photoName} photoSide={activeScene.photoSide} photoTransform={{ x: activeScene.photoX ?? (activeScene.photoSide === "left" ? 30 : 70), y: activeScene.photoY ?? 50, scale: activeScene.photoScale ?? 1, rotation: activeScene.photoRotation ?? 0 }} onSelectLayer={(id) => { setSelectedTarget("layer"); setActiveLayerId(id); }} onTransformLayer={(id, patch) => { setScenes((items) => items.map((scene) => scene.id !== activeSceneId ? scene : { ...scene, layers: scene.layers.map((layer) => layer.id === id ? { ...layer, ...patch } : layer) })); setDownloadUrl(""); }} onSelectPhoto={() => setSelectedTarget("photo")} onGestureStart={remember} onTransformPhoto={(patch) => { setSelectedTarget("photo"); setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, photoX: patch.x, photoY: patch.y, photoScale: patch.scale, photoRotation: patch.rotation } : scene)); setDownloadUrl(""); }} disabled={isPlaying || isExporting} /></div></div>
-          <div className="stage-footnote"><span>◉ Browser preview</span><span>Drag layers to move · corner handle to scale · top handle to rotate</span></div>
+          <div className="stage-footnote"><span>Preview</span><span>Select text or photo to edit · drag to move</span></div>
         </section>
 
         <aside className={`editor-properties ${mobilePanelOpen && panel === "Properties" ? "mobile-properties-open" : ""}`}>
           <div className="mb-5"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-fuchsia-300">Inspector</p><h2 className="mt-1 text-base font-bold">Properties</h2></div>
           <div className="space-y-5">
-            <div><label className="label">Selected layer</label><select className="editor-select w-full" value={activeLayer.id} onChange={(e) => setActiveLayerId(e.target.value)}>{activeScene.layers.map((layer) => <option key={layer.id} value={layer.id}>{layer.text || "Text layer"}</option>)}</select></div>
+            <div><label className="label">What are you editing?</label><select className="editor-select w-full" value={activeLayer.id} onChange={(e) => setActiveLayerId(e.target.value)}>{activeScene.layers.map((layer) => <option key={layer.id} value={layer.id}>{layer.text || "Text layer"}</option>)}</select></div>
             <div><label className="label" htmlFor="layerText">Text content</label><textarea id="layerText" className="editor-input min-h-20 resize-y" value={activeLayer.text} onChange={(e) => patchLayer({ text: e.target.value })} /></div>
             <div><label className="label" htmlFor="layerFont">Font family</label><select id="layerFont" className="editor-select w-full" value={activeLayer.fontFamily} onChange={(e) => patchLayer({ fontFamily: e.target.value })}>{fonts.map((font) => <option key={font}>{font}</option>)}</select></div>
             <div><div className="mb-2 flex justify-between"><label className="label mb-0" htmlFor="layerSize">Font size</label><span className="text-xs text-zinc-400">{activeLayer.fontSize}px</span></div><input id="layerSize" className="editor-range" type="range" min="18" max="180" value={activeLayer.fontSize} onChange={(e) => patchLayer({ fontSize: Number(e.target.value) })} /></div>
@@ -857,7 +868,7 @@ export default function EditorPage() {
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-600"><span>{status}</span>{isExporting && <span>{progress}%</span>}{downloadUrl && <a href={downloadUrl} download="reelmind-reel.mp4" className="rounded-lg bg-emerald-400/10 px-3 py-2 text-xs font-bold text-emerald-200">↓ Download MP4</a>}</div>
         {isExporting && <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-gradient-to-r from-violet-500 to-pink-500 transition-all" style={{ width: `${progress}%` }} /></div>}
       </section>
-      <nav className="mobile-bottom-nav">{[...Object.keys(iconByPanel), "Properties"].map((name) => <button key={name} onClick={() => openPanel(name)} className={panel === name ? "active" : ""}><span>{name === "Properties" ? "⚙" : iconByPanel[name]}</span><small>{name}</small></button>)}</nav>
+      <nav className="mobile-bottom-nav">{[...Object.keys(iconByPanel), "Properties"].map((name) => <button key={name} aria-label={name === "Properties" ? "Edit selected item" : panelLabels[name]} onClick={() => openPanel(name)} className={panel === name ? "active" : ""}><span>{name === "Properties" ? "⚙" : iconByPanel[name]}</span><small>{name === "Properties" ? "Edit" : panelLabels[name]}</small></button>)}</nav>
       <AnimatePresence>{mobilePanelOpen && <motion.button aria-label="Close tools panel" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMobilePanelOpen(false)} className="mobile-scrim" />}</AnimatePresence>
     </main>
   );
