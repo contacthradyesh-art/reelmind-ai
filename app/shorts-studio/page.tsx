@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import StudioSwitcher from "../../components/StudioSwitcher";
 import { drawCharacter, preloadPhotoBackgrounds, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
 import { HISTORY_TOPICS } from "../../lib/shorts/history-templates";
 import { PHOTO_BACKGROUNDS, PHOTO_CATEGORIES } from "../../lib/shorts/photo-backgrounds";
@@ -10,6 +11,7 @@ import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
 import Timeline from "../../components/shorts/Timeline";
 import AudioTab from "../../components/shorts/AudioTab";
 import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene } from "../../lib/shorts/types";
+import { loadWorkspaceProject, saveWorkspaceProject } from "../../lib/workspace/project-library";
 
 const KEY = "reelmind-shorts-v1";
 type AudioKit = { ctx: AudioContext; analyser: AnalyserNode; dest: MediaStreamAudioDestinationNode };
@@ -72,6 +74,7 @@ function peaksOf(b: AudioBuffer, n = 80): number[] {
 }
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 type StoredAudioAsset = { key: string; name: string; blob: Blob };
+type ShortsSettings = { captions: boolean; quality: number; voicePreview: boolean; selectedVoice: string; voiceRate: number; voicePitch: number; safeZone: boolean; loopPlayback: boolean; subtitleStyle: "karaoke" | "bold" | "minimal" };
 const AUDIO_DB = "reelmind-shorts-audio-v1";
 const AUDIO_STORE = "assets";
 const VOICE_GROUPS = [
@@ -125,10 +128,49 @@ async function deleteAudioAsset(key: string): Promise<void> {
   });
   db.close();
 }
+async function listAudioAssets(): Promise<StoredAudioAsset[]> {
+  const db = await openAudioDb();
+  const assets = await new Promise<StoredAudioAsset[]>((resolve, reject) => {
+    const request = db.transaction(AUDIO_STORE, "readonly").objectStore(AUDIO_STORE).getAll() as IDBRequest<StoredAudioAsset[]>;
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  db.close();
+  return assets;
+}
+async function replaceAudioAssets(assets: StoredAudioAsset[]): Promise<void> {
+  const db = await openAudioDb();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(AUDIO_STORE, "readwrite");
+    const store = transaction.objectStore(AUDIO_STORE);
+    store.clear();
+    assets.forEach((asset) => store.put(asset));
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error("Audio restore was interrupted."));
+  });
+  db.close();
+}
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not encode audio backup."));
+    reader.onerror = () => reject(reader.error ?? new Error("Could not encode audio backup."));
+    reader.readAsDataURL(blob);
+  });
+}
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, encoded] = dataUrl.split(",", 2);
+  const mime = header.match(/^data:([^;]+)/)?.[1] ?? "application/octet-stream";
+  const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+  return new Blob([bytes], { type: mime });
+}
 
 
 export default function ShortsStudioPage() {
   const [project, setProject] = useState<Project>({ characters: starterCharacters, scenes: starterScenes });
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectName, setProjectName] = useState("Untitled 2D Short");
   const [activeId, setActiveId] = useState(starterScenes[0].id);
   const [tab, setTab] = useState<Tab>("story");
   const [playing, setPlaying] = useState(false);
@@ -224,14 +266,47 @@ export default function ShortsStudioPage() {
   }, []);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const p = JSON.parse(raw) as Project;
-        if (Array.isArray(p.characters) && p.characters.length && Array.isArray(p.scenes) && p.scenes.length) { setProject(p); setActiveId(p.scenes[0].id); }
+    let live = true;
+    (async () => {
+      try {
+        const id = new URLSearchParams(window.location.search).get("project");
+        const workspaceProject = id ? await loadWorkspaceProject(id) : undefined;
+        const payload = workspaceProject?.studio === "shorts" && workspaceProject.payload && typeof workspaceProject.payload === "object"
+          ? workspaceProject.payload as { project?: Project; settings?: Partial<ShortsSettings>; audioAssets?: StoredAudioAsset[] }
+          : undefined;
+        let nextProject: Project | undefined = payload?.project;
+        if (!nextProject) {
+          const raw = localStorage.getItem(KEY);
+          if (raw) nextProject = JSON.parse(raw) as Project;
+        }
+        if (!live) return;
+        if (nextProject && Array.isArray(nextProject.characters) && nextProject.characters.length && Array.isArray(nextProject.scenes) && nextProject.scenes.length) {
+          setProject(nextProject);
+          setActiveId(nextProject.scenes[0].id);
+        }
+        if (payload?.settings) {
+          if (typeof payload.settings.captions === "boolean") setCaptions(payload.settings.captions);
+          if (typeof payload.settings.quality === "number") setQuality(payload.settings.quality);
+          if (typeof payload.settings.voicePreview === "boolean") setVoicePreview(payload.settings.voicePreview);
+          if (typeof payload.settings.selectedVoice === "string") setSelectedVoice(payload.settings.selectedVoice);
+          if (typeof payload.settings.voiceRate === "number") setVoiceRate(payload.settings.voiceRate);
+          if (typeof payload.settings.voicePitch === "number") setVoicePitch(payload.settings.voicePitch);
+          if (typeof payload.settings.safeZone === "boolean") setSafeZone(payload.settings.safeZone);
+          if (typeof payload.settings.loopPlayback === "boolean") setLoopPlayback(payload.settings.loopPlayback);
+          if (payload.settings.subtitleStyle) setSubtitleStyle(payload.settings.subtitleStyle);
+        }
+        if (payload?.audioAssets) await replaceAudioAssets(payload.audioAssets);
+        if (workspaceProject) {
+          setProjectId(workspaceProject.id);
+          setProjectName(workspaceProject.name);
+        }
+      } catch (error) {
+        if (live) setStatus(error instanceof Error ? `Could not restore project: ${error.message}` : "Could not restore project.");
+      } finally {
+        if (live) setLoaded(true);
       }
-    } catch { /* ignore broken save */ }
-    setLoaded(true);
+    })();
+    return () => { live = false; };
   }, []);
 
   useEffect(() => {
@@ -245,6 +320,29 @@ export default function ShortsStudioPage() {
     if (loaded) { try { localStorage.setItem(KEY, JSON.stringify(project)); } catch { /* storage full */ } }
     if (!playingRef.current) draw(tRef.current);
   }, [project, captions, quality, subtitleStyle, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
+
+  useEffect(() => {
+    if (!loaded || !projectId) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const assets = await listAudioAssets();
+        if (cancelled) return;
+        await saveWorkspaceProject({
+          id: projectId,
+          name: projectName,
+          studio: "shorts",
+          updatedAt: Date.now(),
+          payload: {
+            project,
+            settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, subtitleStyle },
+            audioAssets: assets
+          }
+        });
+      })().catch((error) => setStatus(error instanceof Error ? `Save failed: ${error.message}` : "Could not save local project."));
+    }, 500);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [loaded, projectId, projectName, project, captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, subtitleStyle, audioNames, bgmName, sfxName]);
 
   const ensureAudio = (): AudioKit => {
     if (kitRef.current) return kitRef.current;
@@ -294,7 +392,7 @@ export default function ShortsStudioPage() {
     };
     void hydrateAudio();
     return () => { cancelled = true; };
-  }, [loaded]);
+  }, [loaded, projectId]);
 
   const stopPlayback = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -627,12 +725,119 @@ export default function ShortsStudioPage() {
   useEffect(() => { actionsRef.current = { undo, redo, toggle: () => { if (!exporting) togglePlay(); } }; });
   const names = project.characters.map((c) => c.id);
   const nameOf = (id: string) => project.characters.find((c) => c.id === id)?.name ?? "—";
+  const saveNamedProject = async () => {
+    const name = window.prompt("Project name", projectName)?.trim();
+    if (!name) return;
+    const id = projectId ?? crypto.randomUUID();
+    try {
+      await saveWorkspaceProject({
+        id, name, studio: "shorts", updatedAt: Date.now(),
+        payload: {
+          project,
+          settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, subtitleStyle },
+          audioAssets: await listAudioAssets()
+        }
+      });
+      setProjectName(name);
+      setProjectId(id);
+      setStatus("Project saved to your local workspace.");
+    } catch (error) {
+      setStatus(error instanceof Error ? `Save failed: ${error.message}` : "Could not save this project.");
+    }
+  };
+  const startNewProject = async () => {
+    if (!window.confirm("Start a new 2D Shorts project? Saved projects stay in the local workspace.")) return;
+    try {
+      await replaceAudioAssets([]);
+      buffersRef.current.clear();
+      sfxBuffersRef.current.clear();
+      bgmBufferRef.current = null;
+      setProject({ characters: starterCharacters, scenes: starterScenes });
+      setActiveId(starterScenes[0].id);
+      setAudioNames({});
+      setAudioSources({});
+      setSfxName({});
+      setBgmName("");
+      setPeaks({});
+      setProjectId(null);
+      setProjectName("Untitled 2D Short");
+      setStatus("New 2D Shorts project created.");
+    } catch (error) {
+      setStatus(error instanceof Error ? `Could not create project: ${error.message}` : "Could not create project.");
+    }
+  };
+  const exportProjectBackup = async () => {
+    try {
+      const assets = await Promise.all((await listAudioAssets()).map(async ({ key, name, blob }) => ({
+        key, name, type: blob.type, dataUrl: await blobToDataUrl(blob)
+      })));
+      const payload = {
+        format: "reelmind-shorts",
+        version: 1,
+        title: projectName,
+        project,
+        settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, subtitleStyle },
+        audioAssets: assets
+      };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: "application/json" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-").toLowerCase() || "shorts-project"}.json`;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus("Complete project backup downloaded, including voice, music and sound effects.");
+    } catch (error) {
+      setStatus(error instanceof Error ? `Backup failed: ${error.message}` : "Could not create project backup.");
+    }
+  };
+  const importProjectBackup = async (file?: File) => {
+    if (!file) return;
+    try {
+      const imported = JSON.parse(await file.text()) as {
+        format?: string; title?: string; project?: Project; settings?: Partial<ShortsSettings>;
+        audioAssets?: Array<{ key: string; name: string; dataUrl: string }>;
+      };
+      if (imported.format !== "reelmind-shorts" || !imported.project || !Array.isArray(imported.project.characters) || !Array.isArray(imported.project.scenes) || !imported.project.characters.length || !imported.project.scenes.length || !Array.isArray(imported.audioAssets)) {
+        throw new Error("This is not a valid 2D Shorts Studio backup.");
+      }
+      const assets = imported.audioAssets.map((asset) => {
+        if (typeof asset.key !== "string" || typeof asset.name !== "string" || typeof asset.dataUrl !== "string" || !asset.dataUrl.startsWith("data:")) throw new Error("Backup contains invalid audio data.");
+        return { key: asset.key, name: asset.name, blob: dataUrlToBlob(asset.dataUrl) };
+      });
+      await replaceAudioAssets(assets);
+      const name = imported.title || "Imported 2D Short";
+      const id = crypto.randomUUID();
+      const settings = imported.settings ?? {};
+      await saveWorkspaceProject({
+        id, name, studio: "shorts", updatedAt: Date.now(),
+        payload: { project: imported.project, settings, audioAssets: assets }
+      });
+      setProject(imported.project);
+      setActiveId(imported.project.scenes[0].id);
+      if (imported.settings) {
+        if (typeof imported.settings.captions === "boolean") setCaptions(imported.settings.captions);
+        if (typeof imported.settings.quality === "number") setQuality(imported.settings.quality);
+        if (typeof imported.settings.voicePreview === "boolean") setVoicePreview(imported.settings.voicePreview);
+        if (typeof imported.settings.selectedVoice === "string") setSelectedVoice(imported.settings.selectedVoice);
+        if (typeof imported.settings.voiceRate === "number") setVoiceRate(imported.settings.voiceRate);
+        if (typeof imported.settings.voicePitch === "number") setVoicePitch(imported.settings.voicePitch);
+        if (typeof imported.settings.safeZone === "boolean") setSafeZone(imported.settings.safeZone);
+        if (typeof imported.settings.loopPlayback === "boolean") setLoopPlayback(imported.settings.loopPlayback);
+        if (imported.settings.subtitleStyle) setSubtitleStyle(imported.settings.subtitleStyle);
+      }
+      setProjectName(name);
+      setProjectId(id);
+      setStatus("Backup imported with its voice, music and sound effects.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not import this backup.");
+    }
+  };
 
   return (
     <main className="site-bg min-h-screen text-white">
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5">
         <Link href="/" className="flex items-center gap-3 font-bold"><span className="gradient-button grid h-9 w-9 place-items-center rounded-xl">R</span>ReelMind <span className="gradient-text">AI</span></Link>
-        <div className="flex gap-2 text-sm"><Link href="/anime-studio" className="rounded-full border border-white/15 px-4 py-2 hover:bg-white/5">Anime Studio</Link><Link href="/editor" className="rounded-full border border-white/15 px-4 py-2 hover:bg-white/5">Classic</Link></div>
+        <div className="flex items-center gap-2"><StudioSwitcher active="shorts" /><button onClick={() => void startNewProject()} className="rounded-xl border border-white/15 px-3 py-2 text-xs">New</button><button onClick={() => void saveNamedProject()} className="rounded-xl border border-white/15 px-3 py-2 text-xs">Save project</button><button onClick={() => void exportProjectBackup()} className="rounded-xl border border-white/15 px-3 py-2 text-xs">Backup</button><label className="cursor-pointer rounded-xl border border-white/15 px-3 py-2 text-xs">Import<input type="file" accept="application/json,.json" className="hidden" onChange={e=>{void importProjectBackup(e.target.files?.[0]);e.target.value="";}}/></label></div>
       </nav>
       <div className="mx-auto grid max-w-7xl gap-6 px-4 pb-20 lg:grid-cols-[380px_1fr]">
         <section className="glass h-fit rounded-3xl p-4 lg:sticky lg:top-4">

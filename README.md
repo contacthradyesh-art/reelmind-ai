@@ -5,8 +5,9 @@
 ReelMind AI is a browser-based vertical video editor built with Next.js App Router, React, TypeScript, Tailwind CSS and Canvas.
 
 ## Features
-- Classic editor at `/editor`: text layers, image upload, animations, scene timeline, music and browser export.
-- Anime Story Studio at `/anime-studio`: five configurable character slots, reference image uploads, fixed outfit/personality/voice-ID fields, scene-by-scene Hinglish dialogue, background image uploads, per-scene ElevenLabs audio attachment, moonlight and gentle-wind canvas atmosphere, captions, IndexedDB autosave, project JSON backup and WebM draft export.
+- Local workspace at `/studio`: start a project in any of the three studios and reopen named projects stored on this device.
+- Classic editor at `/editor`: text layers, image upload, animations, scene timeline, music and browser export. Includes reusable layouts, emoji stickers, a device-local brand kit, project library and JSON backup/restore.
+- Anime Story Studio at `/anime-studio`: five configurable character slots, reference image uploads, fixed outfit/personality/voice-ID fields, scene-by-scene Hinglish dialogue, background image uploads, per-scene ElevenLabs audio attachment, moonlight and gentle-wind canvas atmosphere, captions, IndexedDB autosave, complete project backup/restore and WebM draft export.
 - Create voices in ElevenLabs, download dialogue audio and attach it to the matching scene. Voice IDs are stored as project notes; the app does not call ElevenLabs or store API keys.
 - Anime Story Studio renders a motion-treated canvas from uploaded still references/backgrounds. It does not create new AI anime footage or true character lip-sync; those require an external video-generation model/provider.
 
@@ -22,7 +23,7 @@ ReelMind AI is a browser-based vertical video editor built with Next.js App Rout
 npm install
 npm run dev
 ```
-Open `http://localhost:3000`, `/editor`, or `/anime-studio`.
+Open `http://localhost:3000` or `/studio` to start in the local workspace.
 
 ## Scripts
 | Command | Purpose |
@@ -31,6 +32,9 @@ Open `http://localhost:3000`, `/editor`, or `/anime-studio`.
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | Run TypeScript without emitting files |
 | `npm run build` | Create a production build |
+
+## Personal-use storage
+Named projects from all three studios are kept in IndexedDB on the current device. The Shorts Studio backup includes its audio tracks; the Anime Studio backup includes uploaded images and audio. Use each studio's **Backup** control before clearing site data or changing devices. The workspace and project library are browser-local only: there is no login, cloud sync, online collaboration or shared editing.
 
 ## Environment
 Optional: set `GEMINI_API_KEY` (and `GEMINI_MODEL`) in Vercel project settings to enable AI script generation. Without it the studio uses built-in templates.

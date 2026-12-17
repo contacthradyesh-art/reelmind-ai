@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import StudioSwitcher from "../../components/StudioSwitcher";
+import { loadWorkspaceProject, saveWorkspaceProject } from "../../lib/workspace/project-library";
 
 type Character = { id: string; name: string; role: string; outfit: string; voice: string; image?: string };
 type StoryScene = { id: string; title: string; speakerId: string; dialogue: string; duration: number; backgroundImage?: string; audioUrl?: string; audioName?: string };
@@ -70,6 +72,9 @@ export default function AnimeStudioPage() {
   const [moon, setMoon] = useState(true);
   const [captions, setCaptions] = useState(true);
   const [saved, setSaved] = useState(false);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectName, setProjectName] = useState("Untitled Anime Story");
+  const [hydrated, setHydrated] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageCache = useRef<Map<string, HTMLImageElement>>(new Map());
   const previewFrame = useRef<number | null>(null);
@@ -81,20 +86,53 @@ export default function AnimeStudioPage() {
 
   useEffect(() => {
     let live = true;
-    readProject().then((project) => {
-      if (!live || !project) return;
-      setCharacters(project.characters?.length ? project.characters : starterCharacters);
-      setScenes(project.scenes?.length ? project.scenes : starterScenes);
-      setStatus("Restored your saved Anime Story Studio project.");
-    }).catch(() => setStatus("New project · browser storage will save your work."));
+    (async () => {
+      try {
+        const id = new URLSearchParams(window.location.search).get("project");
+        const workspaceProject = id ? await loadWorkspaceProject(id) : undefined;
+        const payload = workspaceProject?.studio === "anime" && workspaceProject.payload && typeof workspaceProject.payload === "object"
+          ? workspaceProject.payload as { characters?: Character[]; scenes?: StoryScene[]; settings?: { moon?: boolean; wind?: boolean; captions?: boolean } }
+          : undefined;
+        const project = payload ?? await readProject();
+        if (!live) return;
+        if (project) {
+          setCharacters(project.characters?.length ? project.characters : starterCharacters);
+          setScenes(project.scenes?.length ? project.scenes : starterScenes);
+          if (payload?.settings) {
+            if (typeof payload.settings.moon === "boolean") setMoon(payload.settings.moon);
+            if (typeof payload.settings.wind === "boolean") setWind(payload.settings.wind);
+            if (typeof payload.settings.captions === "boolean") setCaptions(payload.settings.captions);
+          }
+          if (workspaceProject) {
+            setProjectId(workspaceProject.id);
+            setProjectName(workspaceProject.name);
+          }
+          setStatus("Restored your Anime Story Studio project.");
+        }
+      } catch (error) {
+        if (live) setStatus(error instanceof Error ? `Could not restore project: ${error.message}` : "Could not restore project.");
+      } finally {
+        if (live) setHydrated(true);
+      }
+    })();
     return () => { live = false; };
   }, []);
   useEffect(() => {
+    if (!hydrated) return;
     const timer = window.setTimeout(() => {
-      writeProject({ characters, scenes }).then(() => setSaved(true)).catch(() => setStatus("Save failed. Export your project backup."));
+      Promise.all([
+        writeProject({ characters, scenes }),
+        projectId ? saveWorkspaceProject({
+          id: projectId,
+          name: projectName,
+          studio: "anime",
+          updatedAt: Date.now(),
+          payload: { characters, scenes, settings: { moon, wind, captions } }
+        }) : Promise.resolve()
+      ]).then(() => setSaved(true)).catch((error) => setStatus(error instanceof Error ? `Save failed: ${error.message}` : "Save failed. Export your project backup."));
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [characters, scenes]);
+  }, [characters, scenes, moon, wind, captions, hydrated, projectId, projectName]);
 
   const getImage = (src: string) => {
     const cached = imageCache.current.get(src);
@@ -205,7 +243,55 @@ export default function AnimeStudioPage() {
   const addScene = () => { const id="scene-"+Date.now(); setScenes(items=>[...items,{id,title:"New scene",speakerId:"shubham",dialogue:"Write dialogue here…",duration:5}]); setActiveScene(id); };
   const removeScene = (id:string) => { if(scenes.length===1)return; const next=scenes.filter(s=>s.id!==id);setScenes(next);if(activeScene===id)setActiveScene(next[0].id); };
   const addCharacterSlot = () => { const id="character-"+Date.now();setCharacters(items=>[...items,{id,name:"New character",role:"Custom role",outfit:"Describe hairstyle and outfit",voice:"Add ElevenLabs Voice ID"}]);setActiveCharacter(id);setTab("characters"); };
-  const exportProject = () => { const blob=new Blob([JSON.stringify({title:"HUM CHAAR DOST",format:"9:16",style:"anime-night-moonlight",characters:characters.map(({image,...c})=>({...c,hasReference:!!image})),scenes:scenes.map(({backgroundImage,audioUrl,...s})=>({...s,hasBackground:!!backgroundImage,hasAudio:!!audioUrl}))},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="hum-chaar-dost-project.json";a.click();URL.revokeObjectURL(url); };
+  const startNewProject = () => {
+    if (!window.confirm("Start a new Anime Story project? Your saved projects will stay in the local workspace.")) return;
+    setCharacters(starterCharacters);
+    setScenes(starterScenes);
+    setActiveCharacter(starterCharacters[0].id);
+    setActiveScene(starterScenes[0].id);
+    setProjectId(null);
+    setProjectName("Untitled Anime Story");
+    setStatus("New Anime Story project created.");
+  };
+  const saveNamedProject = async () => {
+    const name = window.prompt("Project name", projectName)?.trim();
+    if (!name) return;
+    const id = projectId ?? crypto.randomUUID();
+    try {
+      await saveWorkspaceProject({ id, name, studio: "anime", updatedAt: Date.now(), payload: { characters, scenes, settings: { moon, wind, captions } } });
+      setProjectName(name);
+      setProjectId(id);
+      setSaved(true);
+      setStatus("Project saved to your local workspace.");
+    } catch (error) {
+      setStatus(error instanceof Error ? `Save failed: ${error.message}` : "Could not save this project.");
+    }
+  };
+  const exportProject = () => {
+    const blob = new Blob([JSON.stringify({ format: "reelmind-anime", version: 1, title: projectName, characters, scenes, settings: { moon, wind, captions } }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-").toLowerCase() || "anime-project"}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const importProject = async (file?: File) => {
+    if (!file) return;
+    try {
+      const imported = JSON.parse(await file.text()) as { format?: string; title?: string; characters?: Character[]; scenes?: StoryScene[]; settings?: { moon?: boolean; wind?: boolean; captions?: boolean } };
+      if (imported.format !== "reelmind-anime" || !Array.isArray(imported.characters) || !Array.isArray(imported.scenes) || !imported.characters.length || !imported.scenes.length) throw new Error("This is not a valid Anime Studio backup.");
+      setCharacters(imported.characters); setScenes(imported.scenes);
+      if (imported.settings) {
+        if (typeof imported.settings.moon === "boolean") setMoon(imported.settings.moon);
+        if (typeof imported.settings.wind === "boolean") setWind(imported.settings.wind);
+        if (typeof imported.settings.captions === "boolean") setCaptions(imported.settings.captions);
+      }
+      const name = imported.title || "Imported Anime Story";
+      const id = crypto.randomUUID();
+      await saveWorkspaceProject({ id, name, studio: "anime", updatedAt: Date.now(), payload: { characters: imported.characters, scenes: imported.scenes, settings: imported.settings } });
+      setProjectName(name);
+      setProjectId(id);
+      setStatus("Backup imported with its images and audio.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not import this backup.");
+    }
+  };
   const playScenePreview = () => {
     if (isPlaying) { if (previewFrame.current !== null) cancelAnimationFrame(previewFrame.current); previewFrame.current = null; setIsPlaying(false); draw(active, 0); return; }
     if (isExporting) return;
@@ -247,7 +333,7 @@ export default function AnimeStudioPage() {
   return <main className="min-h-screen bg-[#080b16] pb-24 text-white">
     <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#090d1b]/95 px-4 py-3 backdrop-blur-xl">
       <div className="flex items-center gap-3"><Link href="/editor" className="rounded-lg border border-white/10 px-3 py-2 text-sm">← Editor</Link><div><div className="font-black tracking-wide">REELMIND <span className="text-sky-300">ANIME STUDIO</span></div><div className="text-[10px] text-slate-400">HUM CHAAR DOST · 9:16 vertical series</div></div></div>
-      <div className="flex gap-2"><button onClick={exportProject} className="rounded-xl border border-white/15 px-3 py-2 text-xs">Backup</button><button disabled={isExporting} onClick={exportVideo} className="rounded-xl bg-gradient-to-r from-sky-500 to-violet-600 px-3 py-2 text-xs font-bold disabled:opacity-50">{isExporting?"Rendering…":"Export video"}</button></div>
+      <div className="flex items-center gap-2"><StudioSwitcher active="anime" /><button onClick={startNewProject} className="rounded-xl border border-white/15 px-3 py-2 text-xs">New</button><button onClick={saveNamedProject} className="rounded-xl border border-white/15 px-3 py-2 text-xs">Save project</button><button onClick={exportProject} className="rounded-xl border border-white/15 px-3 py-2 text-xs">Backup</button><label className="cursor-pointer rounded-xl border border-white/15 px-3 py-2 text-xs">Import<input type="file" accept="application/json,.json" className="hidden" onChange={e=>{void importProject(e.target.files?.[0]);e.target.value="";}}/></label><button disabled={isExporting} onClick={exportVideo} className="rounded-xl bg-gradient-to-r from-sky-500 to-violet-600 px-3 py-2 text-xs font-bold disabled:opacity-50">{isExporting?"Rendering…":"Export video"}</button></div>
     </header>
     <section className="anime-layout mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_390px]">
       <div className="anime-workspace space-y-4">

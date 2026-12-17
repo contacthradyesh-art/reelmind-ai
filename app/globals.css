@@ -135,8 +135,8 @@ button:disabled { cursor:not-allowed; }
   .editor-timeline { flex:0 0 190px;height:190px;min-height:0;padding:12px; }
   .timeline-track { min-height:68px; }
   .timeline-scene { min-height:68px; }
-  .mobile-bottom-nav { position:fixed;z-index:42;right:0;bottom:0;left:0;display:flex;justify-content:space-around;border-top:1px solid #ffffff16;background:rgba(14,11,21,.96);padding:8px 5px max(8px,env(safe-area-inset-bottom));backdrop-filter:blur(20px); }
-  .mobile-bottom-nav button { display:flex;min-width:50px;flex-direction:column;align-items:center;gap:4px;color:#8b8499; }
+  .mobile-bottom-nav { position:fixed;z-index:42;right:0;bottom:0;left:0;display:flex;justify-content:flex-start;gap:4px;overflow-x:auto;border-top:1px solid #ffffff16;background:rgba(14,11,21,.96);padding:8px 5px max(8px,env(safe-area-inset-bottom));backdrop-filter:blur(20px); }
+  .mobile-bottom-nav button { display:flex;flex:0 0 58px;min-width:58px;flex-direction:column;align-items:center;gap:4px;color:#8b8499; }
   .mobile-bottom-nav button span { font-size:19px;font-weight:700; }
   .mobile-bottom-nav button small { font-size:9px; }
   .mobile-bottom-nav button.active { color:#e9b8ff; }

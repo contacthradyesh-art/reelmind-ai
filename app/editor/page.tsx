@@ -6,7 +6,22 @@ import { ChangeEvent, CSSProperties, DragEvent, useCallback, useEffect, useMemo,
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import InteractiveCanvasOverlay from "@/components/editor/InteractiveCanvasOverlay";
-import { fileAsDataUrl, loadEditorProject, saveEditorProject, type StoredEditorProject } from "@/lib/editor/project-storage";
+import StudioSwitcher from "@/components/StudioSwitcher";
+import {
+  deleteNamedEditorProject,
+  fileAsDataUrl,
+  listSavedEditorProjects,
+  loadEditorBrandKit,
+  loadEditorProject,
+  loadNamedEditorProject,
+  saveEditorBrandKit,
+  saveEditorProject,
+  saveNamedEditorProject,
+  type EditorBrandKit,
+  type SavedEditorProject,
+  type SavedEditorProjectSummary,
+  type StoredEditorProject
+} from "@/lib/editor/project-storage";
 
 type AnimationName = "fade" | "slide" | "pop" | "bounce" | "float" | "spin" | "shake" | "pulse";
 type AspectRatio = "9:16" | "1:1" | "16:9";
@@ -64,7 +79,7 @@ const ratioDimensions: Record<AspectRatio, { width: number; height: number }> = 
   "1:1": { width: 1080, height: 1080 },
   "16:9": { width: 1920, height: 1080 }
 };
-const iconByPanel: Record<string, string> = { Templates: "▦", Text: "T", Characters: "✦", Media: "▧", Audio: "♫", Scenes: "▤" };
+const iconByPanel: Record<string, string> = { Projects: "▣", Templates: "▦", Layouts: "▥", Text: "T", Stickers: "✦", Media: "▧", "Brand Kit": "◈", Audio: "♫", Scenes: "▤" };
 const characterPacks = [
   { title: "People", items: ["🧑‍🎤", "🧑‍🚀", "🧑‍🍳", "🧑‍🎓", "🧑‍💻", "🦸", "🧙", "🧛"] },
   { title: "Cute & Animals", items: ["🐱", "🐶", "🐼", "🦊", "🐸", "🐵", "🐰", "🐻"] },
@@ -72,6 +87,43 @@ const characterPacks = [
   { title: "Reactions", items: ["😂", "😍", "😎", "🥳", "😱", "😭", "🤔", "😈"] },
 ];
 const fonts = ["Anton", "Poppins", "Bebas Neue", "Dancing Script", "Caveat", "Arial", "Georgia"];
+const defaultBrandKit: EditorBrandKit = { name: "My brand", colors: ["#c026d3", "#facc15", "#ffffff", "#18181b"], fontFamily: "Poppins" };
+const layoutNames = ["Centered title", "Photo left", "Photo right", "Quote card", "Lower third"] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isAnimationName(value: unknown): value is AnimationName {
+  return ["fade", "slide", "pop", "bounce", "float", "spin", "shake", "pulse"].some((animation) => animation === value);
+}
+
+function isTextLayer(value: unknown): value is TextLayer {
+  return isRecord(value) && typeof value.id === "string" && typeof value.text === "string" &&
+    typeof value.color === "string" && typeof value.fontFamily === "string" &&
+    typeof value.fontSize === "number" && typeof value.x === "number" && typeof value.y === "number" &&
+    isAnimationName(value.animation) && typeof value.scale === "number";
+}
+
+function isScene(value: unknown): value is Scene {
+  return isRecord(value) && typeof value.id === "string" && typeof value.name === "string" &&
+    typeof value.background === "string" && typeof value.duration === "number" &&
+    Array.isArray(value.layers) && value.layers.length > 0 && value.layers.every(isTextLayer);
+}
+
+function isEditorBrandKit(value: unknown): value is EditorBrandKit {
+  return isRecord(value) && typeof value.name === "string" &&
+    typeof value.fontFamily === "string" && fonts.includes(value.fontFamily) && Array.isArray(value.colors) &&
+    value.colors.length > 0 && value.colors.every((color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color));
+}
+
+function isStoredProject(value: unknown): value is StoredEditorProject {
+  return isRecord(value) && Array.isArray(value.scenes) && value.scenes.length > 0 && value.scenes.every(isScene) &&
+    typeof value.activeSceneId === "string" && typeof value.activeLayerId === "string" &&
+    (value.aspect === "9:16" || value.aspect === "1:1" || value.aspect === "16:9") &&
+    typeof value.musicUrl === "string" && typeof value.musicName === "string" &&
+    (value.brandKit === undefined || isEditorBrandKit(value.brandKit));
+}
 
 function easeOutCubic(value: number) { return 1 - Math.pow(1 - value, 3); }
 function easeOutBack(value: number) { const c1 = 1.70158; const c3 = c1 + 1; return 1 + c3 * Math.pow(value - 1, 3) + c1 * Math.pow(value - 1, 2); }
@@ -94,6 +146,10 @@ export default function EditorPage() {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [musicUrl, setMusicUrl] = useState("");
   const [musicName, setMusicName] = useState("");
+  const [projectName, setProjectName] = useState("Untitled project");
+  const [savedProjectId, setSavedProjectId] = useState("");
+  const [savedProjects, setSavedProjects] = useState<SavedEditorProjectSummary[]>([]);
+  const [brandKit, setBrandKit] = useState<EditorBrandKit>(defaultBrandKit);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [playhead, setPlayhead] = useState(0);
@@ -108,17 +164,30 @@ export default function EditorPage() {
     let cancelled = false;
     const restore = async () => {
       try {
-        const saved = await loadEditorProject();
+        const [saved, storedBrandKit, projects] = await Promise.all([
+          loadEditorProject(),
+          loadEditorBrandKit(),
+          listSavedEditorProjects()
+        ]);
         if (cancelled) return;
-        if (saved?.scenes?.length) {
-          const restoredScenes = saved.scenes as Scene[];
+        const linkedProjectId = new URLSearchParams(window.location.search).get("project");
+        const linkedProject = linkedProjectId ? await loadNamedEditorProject(linkedProjectId) : undefined;
+        if (cancelled) return;
+        if (storedBrandKit && isEditorBrandKit(storedBrandKit)) setBrandKit(storedBrandKit);
+        setSavedProjects(projects);
+        const projectToRestore = linkedProject ?? saved;
+        if (projectToRestore?.scenes?.length) {
+          const restoredScenes = projectToRestore.scenes as Scene[];
           setScenes(restoredScenes);
-          setActiveSceneId(saved.activeSceneId || restoredScenes[0].id);
-          setActiveLayerId(saved.activeLayerId || restoredScenes[0].layers[0]?.id || "");
-          setAspect(saved.aspect || "9:16");
-          setMusicUrl(saved.musicUrl || "");
-          setMusicName(saved.musicName || "");
-          setStatus("Draft restored from this device.");
+          setActiveSceneId(projectToRestore.activeSceneId || restoredScenes[0].id);
+          setActiveLayerId(projectToRestore.activeLayerId || restoredScenes[0].layers[0]?.id || "");
+          setAspect(projectToRestore.aspect || "9:16");
+          setMusicUrl(projectToRestore.musicUrl || "");
+          setMusicName(projectToRestore.musicName || "");
+          setProjectName(projectToRestore.name || "Untitled project");
+          setSavedProjectId(linkedProject?.id || projectToRestore.id || "");
+          if (projectToRestore.brandKit && isEditorBrandKit(projectToRestore.brandKit)) setBrandKit(projectToRestore.brandKit);
+          setStatus(linkedProject ? `Opened "${linkedProject.name}" from this device.` : "Draft restored from this device.");
         }
       } catch (error) {
         console.warn("ReelMind local draft restore failed:", error);
@@ -135,10 +204,13 @@ export default function EditorPage() {
     if (!hasLoadedProject) return;
     const timeout = window.setTimeout(() => {
       const project: StoredEditorProject = {
-        scenes, activeSceneId, activeLayerId, aspect, musicUrl, musicName, savedAt: Date.now()
+        scenes, activeSceneId, activeLayerId, aspect, musicUrl, musicName, savedAt: Date.now(),
+        id: savedProjectId || undefined,
+        name: projectName,
+        brandKit
       };
       setStatus("Saving draft on this device…");
-      void saveEditorProject(project)
+      void Promise.all([saveEditorProject(project), saveEditorBrandKit(brandKit)])
         .then(() => setStatus("Saved locally · " + new Date(project.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))
         .catch((error) => {
           console.warn("ReelMind local draft save failed:", error);
@@ -146,7 +218,7 @@ export default function EditorPage() {
         });
     }, 700);
     return () => window.clearTimeout(timeout);
-  }, [hasLoadedProject, scenes, activeSceneId, activeLayerId, aspect, musicUrl, musicName]);
+  }, [hasLoadedProject, scenes, activeSceneId, activeLayerId, aspect, musicUrl, musicName, projectName, savedProjectId, brandKit]);
 
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? scenes[0];
   const activeLayer = activeScene.layers.find((layer) => layer.id === activeLayerId) ?? activeScene.layers[0];
@@ -288,7 +360,7 @@ export default function EditorPage() {
   const addScene = () => {
     const id = `scene-${Date.now()}`; const layerId = `layer-${Date.now()}`;
     remember();
-    setScenes((items) => [...items, { id, name: `Scene ${items.length + 1}`, background: "linear-gradient(135deg, #251044, #831843)", duration: 3, photoSide: "right", layers: [makeLayer(layerId, "Your text", "#ffffff", "Poppins", 70, 50, 50)] }]);
+    setScenes((items) => [...items, { id, name: `Scene ${items.length + 1}`, background: "linear-gradient(135deg, #251044, #831843)", duration: 3, photoSide: "right", layers: [makeLayer(layerId, "Your text", brandKit.colors[0] ?? "#ffffff", brandKit.fontFamily, 70, 50, 50)] }]);
     setActiveSceneId(id); setActiveLayerId(layerId); setPanel("Scenes");
   };
   const deleteScene = (id: string) => {
@@ -300,7 +372,7 @@ export default function EditorPage() {
   };
   const addText = () => {
     const id = `layer-${Date.now()}`; remember();
-    setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, layers: [...scene.layers, makeLayer(id, "New text", "#ffffff", "Poppins", 58, 50, 60, "fade")] } : scene));
+    setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, layers: [...scene.layers, makeLayer(id, "New text", brandKit.colors[0] ?? "#ffffff", brandKit.fontFamily, 58, 50, 60, "fade")] } : scene));
     setActiveLayerId(id); setPanel("Text");
   };
   const addCharacter = (character: string, animation: AnimationName = "bounce") => {
@@ -308,8 +380,155 @@ export default function EditorPage() {
     remember();
     setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, layers: [...scene.layers, makeLayer(id, character, "#ffffff", "Arial", 116, 50, 55, animation)] } : scene));
     setActiveLayerId(id);
-    setPanel("Characters");
-    setStatus(`${character} character added. Press Play to preview its animation.`);
+    setPanel("Stickers");
+    setStatus(`${character} sticker added. Drag or resize it on the canvas.`);
+  };
+  const applyLayout = (layout: typeof layoutNames[number]) => {
+    const colors = brandKit.colors.length ? brandKit.colors : defaultBrandKit.colors;
+    const layers = activeScene.layers.map((layer, index) => {
+      const position = (x: number, y: number) => ({ ...layer, x, y });
+      if (layout === "Photo left") return position(68, 34 + index * 14);
+      if (layout === "Photo right") return position(32, 34 + index * 14);
+      if (layout === "Lower third") return position(50, 76 - (activeScene.layers.length - index - 1) * 9);
+      if (layout === "Quote card") return {
+        ...position(50, 42 + index * 13),
+        color: colors[index % colors.length],
+        backgroundColor: "rgba(0,0,0,0.55)"
+      };
+      return position(50, 38 + index * 14);
+    });
+    patchScene({
+      layers,
+      ...(layout === "Photo left" ? { photoSide: "left" as const } : {}),
+      ...(layout === "Photo right" ? { photoSide: "right" as const } : {})
+    });
+    setStatus(`${layout} layout applied to the active scene.`);
+  };
+  const currentProject = (id = savedProjectId, name = projectName): StoredEditorProject => ({
+    scenes,
+    activeSceneId,
+    activeLayerId,
+    aspect,
+    musicUrl,
+    musicName,
+    savedAt: Date.now(),
+    id: id || undefined,
+    name: name.trim() || "Untitled project",
+    brandKit
+  });
+  const applyStoredProject = (project: StoredEditorProject) => {
+    const importedScenes = project.scenes.filter(isScene);
+    if (!importedScenes.length || importedScenes.length !== project.scenes.length) {
+      throw new Error("Project file has invalid or missing scene data.");
+    }
+    setScenes(importedScenes);
+    setActiveSceneId(importedScenes.some((scene) => scene.id === project.activeSceneId) ? project.activeSceneId : importedScenes[0].id);
+    setActiveLayerId(importedScenes.flatMap((scene) => scene.layers).some((layer) => layer.id === project.activeLayerId) ? project.activeLayerId : importedScenes[0].layers[0]?.id ?? "");
+    setAspect(project.aspect === "1:1" || project.aspect === "16:9" ? project.aspect : "9:16");
+    setMusicUrl(project.musicUrl || "");
+    setMusicName(project.musicName || "");
+    setProjectName(project.name || "Untitled project");
+    setBrandKit(project.brandKit && isEditorBrandKit(project.brandKit) ? project.brandKit : defaultBrandKit);
+    setHistory([]);
+    setFuture([]);
+    setDownloadUrl("");
+    setPlayhead(0);
+  };
+  const openSavedProject = async (id: string) => {
+    try {
+      const project = await loadNamedEditorProject(id);
+      if (!project) throw new Error("Saved project could not be found.");
+      applyStoredProject(project);
+      setSavedProjectId(project.id);
+      setStatus(`Opened "${project.name}" from this device.`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not open this saved project.");
+    }
+  };
+  const saveProjectToLibrary = async (asCopy = false) => {
+    const id = !asCopy && savedProjectId ? savedProjectId : `project-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const name = projectName.trim() || "Untitled project";
+    const project: SavedEditorProject = { ...currentProject(id, name), id, name };
+    try {
+      await saveNamedEditorProject(project);
+      setSavedProjectId(id);
+      setSavedProjects(await listSavedEditorProjects());
+      setStatus(`"${name}" saved on this device.`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not save this project.");
+    }
+  };
+  const startNewProject = async () => {
+    if (!window.confirm("Start a new project? Your current draft stays saved on this device.")) return;
+    const id = savedProjectId || `project-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const name = projectName.trim() || "Untitled project";
+    try {
+      await saveNamedEditorProject({ ...currentProject(id, name), id, name });
+      setSavedProjects(await listSavedEditorProjects());
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not preserve the current project.");
+      return;
+    }
+    const timestamp = Date.now();
+    const nextScenes = starterScenes.map((scene, index) => ({
+      ...scene,
+      id: `scene-${timestamp}-${index}`,
+      layers: scene.layers.map((layer, layerIndex) => ({ ...layer, id: `layer-${timestamp}-${index}-${layerIndex}` }))
+    }));
+    setScenes(nextScenes);
+    setActiveSceneId(nextScenes[0].id);
+    setActiveLayerId(nextScenes[0].layers[0]?.id ?? "");
+    setAspect("9:16");
+    setMusicUrl("");
+    setMusicName("");
+    setProjectName("Untitled project");
+    setSavedProjectId("");
+    setHistory([]);
+    setFuture([]);
+    setDownloadUrl("");
+    setPlayhead(0);
+    setStatus("New local project created.");
+  };
+  const downloadProjectBackup = () => {
+    const project = currentProject();
+    const blob = new Blob([JSON.stringify({ format: "reelmind-editor-project", version: 1, project }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${(project.name || "reelmind-project").replace(/[^a-z0-9-_]+/gi, "-").replace(/^-|-$/g, "") || "reelmind-project"}.json`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatus("Project backup downloaded. Keep it on your device to restore later.");
+  };
+  const importProjectBackup = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 50 * 1024 * 1024) throw new Error("Project backup is too large (maximum 50 MB).");
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!isRecord(parsed) || parsed.format !== "reelmind-editor-project" || !isStoredProject(parsed.project)) {
+        throw new Error("This file is not a valid ReelMind editor backup.");
+      }
+      applyStoredProject(parsed.project);
+      setSavedProjectId("");
+      setStatus("Project backup imported. Save it to your local project library.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not import this project backup.");
+    } finally {
+      input.value = "";
+    }
+  };
+  const removeSavedProject = async (project: SavedEditorProjectSummary) => {
+    if (!window.confirm(`Delete "${project.name}" from this device?`)) return;
+    try {
+      await deleteNamedEditorProject(project.id);
+      setSavedProjects(await listSavedEditorProjects());
+      if (savedProjectId === project.id) setSavedProjectId("");
+      setStatus(`"${project.name}" deleted from this device.`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not delete this saved project.");
+    }
   };
   const handlePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -457,9 +676,10 @@ export default function EditorPage() {
       <header className="editor-topbar">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/" aria-label="Back to home" className="editor-logo">R</Link>
-          <div className="min-w-0"><div className="truncate text-sm font-extrabold tracking-tight">ReelMind <span className="text-fuchsia-300">AI</span></div><div className="hidden text-[10px] text-zinc-500 sm:block">Untitled project · Draft</div></div>
+          <div className="min-w-0"><div className="truncate text-sm font-extrabold tracking-tight">ReelMind <span className="text-fuchsia-300">Creative Studio</span></div><div className="truncate text-[10px] text-zinc-500">{projectName} · saved on this device</div></div>
         </div>
         <div className="flex items-center gap-2">
+          <StudioSwitcher active="design" />
           <label className="sr-only" htmlFor="aspectRatio">Canvas ratio</label>
           <select id="aspectRatio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select hidden sm:block"><option>9:16</option><option>1:1</option><option>16:9</option></select>
           <button title="Undo" onClick={undo} disabled={!history.length} className="editor-tool-btn">↶</button>
@@ -475,6 +695,25 @@ export default function EditorPage() {
           </nav>
           <div className={`editor-content-panel ${mobilePanelOpen ? "mobile-open" : ""}`}>
             <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-fuchsia-300">Workspace</p><h2 className="mt-1 text-base font-bold">{panel}</h2></div><button className="editor-close sm:hidden" onClick={() => setMobilePanelOpen(false)}>✕</button></div>
+            {panel === "Projects" && <div className="space-y-3">
+              <p className="text-xs leading-5 text-zinc-400">Projects stay in this browser on this device. Download a JSON backup before clearing browser data.</p>
+              <button onClick={() => void startNewProject()} className="editor-secondary w-full">＋ New project</button>
+              <label className="block"><span className="label">PROJECT NAME</span><input className="editor-input" maxLength={60} value={projectName} onChange={(e) => setProjectName(e.target.value)} /></label>
+              <button onClick={() => void saveProjectToLibrary()} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold">Save project</button>
+              <button onClick={() => void saveProjectToLibrary(true)} className="editor-secondary w-full">Save as a copy</button>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={downloadProjectBackup} className="editor-secondary">Export backup</button>
+                <label className="editor-secondary cursor-pointer text-center">Import backup<input type="file" accept="application/json,.json" onChange={(e) => void importProjectBackup(e)} className="sr-only" /></label>
+              </div>
+              <div className="border-t border-white/10 pt-3">
+                <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-bold">On this device</h3><span className="text-[10px] text-zinc-500">{savedProjects.length}</span></div>
+                {savedProjects.length === 0 && <p className="text-[11px] text-zinc-500">Saved projects will appear here.</p>}
+                <div className="space-y-2">{savedProjects.map((project) => <div key={project.id} className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.03] p-2">
+                  <button onClick={() => void openSavedProject(project.id)} className="min-w-0 flex-1 text-left"><span className="block truncate text-xs font-semibold">{project.name}</span><span className="text-[9px] text-zinc-500">{new Date(project.savedAt).toLocaleDateString()}</span></button>
+                  <button aria-label={`Delete ${project.name}`} onClick={() => void removeSavedProject(project)} className="rounded px-2 py-1 text-xs text-rose-300">×</button>
+                </div>)}</div>
+              </div>
+            </div>}
             {panel === "Templates" && <div className="space-y-3">
               <div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-400/5 p-3"><b className="text-sm">20+ full-reel templates</b><p className="mt-1 text-xs leading-5 text-zinc-400">Har template mein Hook → Main moment → Outro/CTA scenes load honge. Apna text, character, photo aur music customize karo.</p></div>
               {viralTemplates.map((template, index) => <button key={template.title} onClick={() => applyTemplate(buildFullReel(template.scene))} className="template-tile w-full text-left">
@@ -483,8 +722,25 @@ export default function EditorPage() {
               </button>)}
               <button onClick={() => applyTemplate(starterScenes)} className="template-tile w-full text-left"><span className="template-swatch bg-gradient-to-br from-rose-950 via-rose-800 to-orange-100">HEY<br />Guys</span><span><b>Classic reaction · 3 scenes</b><small>Original multi-scene starter project</small></span></button>
               <p className="text-xs leading-5 text-zinc-500">Trend-inspired original layouts, not a guarantee of virality. Use your own or licensed photos, clips and audio.</p>
-            </div>}{panel === "Text" && <div className="space-y-3"><button onClick={addText} className="editor-secondary w-full">＋ Add text layer</button>{activeScene.layers.map((layer) => <button key={layer.id} onClick={() => setActiveLayerId(layer.id)} className={`layer-list-item ${activeLayerId === layer.id ? "selected" : ""}`}><span className="font-bold">T</span><span className="truncate text-left">{layer.text.replaceAll("\n", " ") || "Text layer"}</span></button>)}</div>}
-            {panel === "Characters" && <div className="space-y-4"><div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-400/5 p-3"><b className="text-sm">Animated characters</b><p className="mt-1 text-xs leading-5 text-zinc-400">Choose a character to add it to the active scene. Select it, choose an animation, then press Play.</p></div>{characterPacks.map((pack) => <section key={pack.title}><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-400">{pack.title}</h3><div className="grid grid-cols-4 gap-2">{pack.items.map((character) => <button key={character} title={`Add ${character}`} onClick={() => addCharacter(character)} className="flex aspect-square items-center justify-center rounded-xl border border-white/10 bg-white/[.04] text-2xl transition hover:border-fuchsia-400/60 hover:bg-fuchsia-400/10">{character}</button>)}</div></section>)}</div>}
+            </div>}{panel === "Layouts" && <div className="space-y-3">
+              <p className="text-xs leading-5 text-zinc-400">Apply a composition to the active scene. Text and photo remain editable.</p>
+              {layoutNames.map((layout) => <button key={layout} onClick={() => applyLayout(layout)} className="template-tile w-full text-left">
+                <span className="template-swatch grid place-items-center bg-gradient-to-br from-slate-900 to-fuchsia-900 text-lg font-black">{layout === "Photo left" ? "▧ T" : layout === "Photo right" ? "T ▧" : layout === "Lower third" ? "━━ T" : layout === "Quote card" ? "❝ T ❞" : "T"}</span>
+                <span><b>{layout}</b><small>Active scene composition</small></span>
+              </button>)}
+              <p className="text-[10px] text-zinc-500">Canvas ratio can be changed in the top toolbar.</p>
+            </div>}
+            {panel === "Text" && <div className="space-y-3"><button onClick={addText} className="editor-secondary w-full">＋ Add text layer</button>{activeScene.layers.map((layer) => <button key={layer.id} onClick={() => setActiveLayerId(layer.id)} className={`layer-list-item ${activeLayerId === layer.id ? "selected" : ""}`}><span className="font-bold">T</span><span className="truncate text-left">{layer.text.replaceAll("\n", " ") || "Text layer"}</span></button>)}</div>}
+            {panel === "Stickers" && <div className="space-y-4"><div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-400/5 p-3"><b className="text-sm">Sticker library</b><p className="mt-1 text-xs leading-5 text-zinc-400">Add an emoji sticker, then drag, resize, rotate or animate it on the canvas.</p></div>{characterPacks.map((pack) => <section key={pack.title}><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-zinc-400">{pack.title}</h3><div className="grid grid-cols-4 gap-2">{pack.items.map((sticker) => <button key={sticker} title={`Add ${sticker} sticker`} onClick={() => addCharacter(sticker)} className="flex aspect-square items-center justify-center rounded-xl border border-white/10 bg-white/[.04] text-2xl transition hover:border-fuchsia-400/60 hover:bg-fuchsia-400/10">{sticker}</button>)}</div></section>)}</div>}
+            {panel === "Brand Kit" && <div className="space-y-4">
+              <p className="text-xs leading-5 text-zinc-400">Your palette and font are saved locally and used for new text layers.</p>
+              <label className="block"><span className="label">BRAND NAME</span><input className="editor-input" maxLength={40} value={brandKit.name} onChange={(e) => setBrandKit((current) => ({ ...current, name: e.target.value }))} /></label>
+              <label className="block"><span className="label">BRAND FONT</span><select className="editor-select w-full" value={brandKit.fontFamily} onChange={(e) => setBrandKit((current) => ({ ...current, fontFamily: e.target.value }))}>{fonts.map((font) => <option key={font}>{font}</option>)}</select></label>
+              <div><span className="label">BRAND COLORS</span><div className="mt-2 space-y-2">{brandKit.colors.map((color, index) => <label key={index} className="flex items-center gap-2 rounded-lg border border-white/10 p-2"><input type="color" value={color} onChange={(e) => setBrandKit((current) => ({ ...current, colors: current.colors.map((item, itemIndex) => itemIndex === index ? e.target.value : item) }))} className="h-8 w-10 cursor-pointer rounded border-0 bg-transparent" /><span className="flex-1 text-xs text-zinc-300">{color}</span><button type="button" onClick={() => setBrandKit((current) => ({ ...current, colors: current.colors.filter((_, itemIndex) => itemIndex !== index) }))} disabled={brandKit.colors.length <= 1} className="px-2 text-rose-300 disabled:opacity-30">×</button></label>)}</div></div>
+              <button onClick={() => setBrandKit((current) => ({ ...current, colors: [...current.colors, "#ffffff"] }))} disabled={brandKit.colors.length >= 8} className="editor-secondary w-full disabled:opacity-40">＋ Add brand color</button>
+              <button onClick={() => patchLayer({ color: brandKit.colors[0] ?? "#ffffff", fontFamily: brandKit.fontFamily })} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold">Apply primary style to selected text</button>
+              <button onClick={() => setBrandKit(defaultBrandKit)} className="editor-secondary w-full">Reset brand kit</button>
+            </div>}
             {panel === "Media" && <div className="space-y-4"><p className="text-xs leading-5 text-zinc-400">Selected scene mein apni image add karo. Template ke empty photo slot mein image fit hogi.</p><label className="upload-box"><span className="text-2xl">＋</span><b>Upload photo</b><small>PNG, JPG, WEBP</small><input type="file" accept="image/*" onChange={handlePhoto} className="sr-only" /></label>{activeScene.photoName && <div className="rounded-xl bg-white/5 p-3 text-xs text-zinc-300">{activeScene.photoName}<button onClick={() => patchScene({ photoUrl: undefined, photoName: undefined })} className="float-right text-rose-300">Remove</button></div>}<label className="label mt-4">Photo placement</label><select className="editor-select w-full" value={activeScene.photoSide ?? "right"} onChange={(e) => patchScene({ photoSide: e.target.value as Scene["photoSide"] })}><option value="left">Left side</option><option value="right">Right side</option></select></div>}
             {panel === "Audio" && <div className="space-y-4"><div className="rounded-xl border border-white/10 bg-white/[.03] p-3"><div className="mb-2 flex items-center gap-2"><span className="text-xl text-fuchsia-300">♫</span><div><b className="block text-sm">Music track</b><small className="text-xs text-zinc-500">Local audio file</small></div></div><label className="upload-box"><span className="text-2xl">＋</span><b>Upload audio</b><small>MP3, WAV, M4A (browser support varies)</small><input type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" onChange={handleMusic} className="sr-only" /></label>{musicName && <><p className="mt-3 break-all text-xs text-zinc-300">{musicName}</p><audio key={musicUrl} src={musicUrl} controls preload="metadata" className="mt-3 w-full" /></>}</div><p className="text-xs leading-5 text-zinc-500">Play dabakar music check karein. Timeline preview aur export mein music use hoga. Sirf apna ya licensed audio use karein.</p></div>}
             {panel === "Scenes" && <div className="space-y-3">
