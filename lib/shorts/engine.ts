@@ -1,5 +1,6 @@
 import type { Bg, Character, Fx, Mood, Project } from "./types";
 import { BACKGROUND_PRESETS } from "./backgrounds";
+import { lyricAt } from "./lyrics";
 import { isPhotoBackground, photoBackgroundSrc } from "./photo-backgrounds";
 import { DEFAULT_CAPTION, drawCaption, type CaptionConfig, type CaptionEdit } from "./captions";
 
@@ -650,7 +651,15 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   ctx.fillStyle = "rgba(8,6,16,.97)"; ctx.fillRect(0, BASE_Y, VW, VH - BASE_Y);
   const edge = ctx.createLinearGradient(0, BASE_Y - 60, 0, BASE_Y); edge.addColorStop(0, "rgba(8,6,16,0)"); edge.addColorStop(1, "rgba(8,6,16,.97)");
   ctx.fillStyle = edge; ctx.fillRect(0, BASE_Y - 60, VW, 60);
-  if (opts.captions) drawCaption(ctx, scene.text, p, speaker?.look.accent ?? "#a855f7", BASE_Y, opts.caption ?? DEFAULT_CAPTION, opts.captionEdit);
+  if (opts.captions) {
+    const accent = speaker?.look.accent ?? "#a855f7";
+    if (project.lyrics?.length) {
+      // lyric-video mode: the song's lyric line replaces the scene caption
+      const ln = lyricAt(project.lyrics, t);
+      if (ln) drawCaption(ctx, ln.text, (t - ln.start) / Math.max(0.1, ln.end - ln.start), accent, BASE_Y, opts.caption ?? DEFAULT_CAPTION, opts.captionEdit);
+      else if (opts.captionEdit) drawCaption(ctx, "Yahan lyrics dikhengi", 0.5, accent, BASE_Y, opts.caption ?? DEFAULT_CAPTION, opts.captionEdit);
+    } else drawCaption(ctx, scene.text, p, accent, BASE_Y, opts.caption ?? DEFAULT_CAPTION, opts.captionEdit);
+  }
   // speaker tag
   if (speaker) {
     ctx.font = "800 38px Poppins, sans-serif"; ctx.textBaseline = "middle";

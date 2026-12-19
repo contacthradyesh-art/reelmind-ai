@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // transformers.js (in-browser Whisper) must not pull node-only packages into the browser bundle
+  webpack: (config) => { config.resolve.alias = { ...config.resolve.alias, sharp$: false, "onnxruntime-node$": false }; return config; },
   async headers() {
     return [
       {

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import StudioSwitcher from "../../components/StudioSwitcher";
 import { drawCharacter, preloadPhotoBackgrounds, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
 import CaptionPicker from "../../components/shorts/CaptionPicker";
+import LyricsPanel from "../../components/shorts/LyricsPanel";
+import { fitDurations } from "../../lib/shorts/lyrics";
 import { captionBox, DEFAULT_CAPTION, ensureCaptionFont, type CaptionConfig, type CaptionEdit } from "../../lib/shorts/captions";
 import { HISTORY_TOPICS } from "../../lib/shorts/history-templates";
 import { PHOTO_BACKGROUNDS, PHOTO_CATEGORIES } from "../../lib/shorts/photo-backgrounds";
@@ -17,7 +19,7 @@ import { loadWorkspaceProject, saveWorkspaceProject } from "../../lib/workspace/
 
 const KEY = "reelmind-shorts-v1";
 type AudioKit = { ctx: AudioContext; analyser: AnalyserNode; dest: MediaStreamAudioDestinationNode };
-type Tab = "story" | "characters" | "audio" | "subtitles" | "export";
+type Tab = "story" | "characters" | "audio" | "lyrics" | "subtitles" | "export";
 
 function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void }) {
   return (
@@ -226,7 +228,7 @@ export default function ShortsStudioPage() {
   const guideRef = useRef<CaptionEdit>({});
   const dragRef = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
 
-  const editingCaption = tab === "subtitles" && captions && !exporting;
+  const editingCaption = (tab === "subtitles" || tab === "lyrics") && captions && !exporting;
   const capDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!editingCaption) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -439,8 +441,9 @@ export default function ShortsStudioPage() {
     let acc = 0;
     if (bgmBufferRef.current) {
       const music = kit.ctx.createBufferSource(); music.buffer = bgmBufferRef.current; music.loop = loopPlayback;
-      const gain = kit.ctx.createGain(); gain.gain.value = 0.24; music.connect(gain); gain.connect(kit.analyser);
-      music.start(startAt); sourcesRef.current.push(music);
+      const gain = kit.ctx.createGain(); gain.gain.value = proj.lyrics?.length ? 0.9 : 0.24; music.connect(gain); gain.connect(kit.analyser);
+      const dur = bgmBufferRef.current.duration; const off = (proj.songStart ?? 0) + from;
+      music.start(startAt, music.loop ? off % dur : Math.min(off, Math.max(0, dur - 0.05))); sourcesRef.current.push(music);
     }
     for (const s of proj.scenes) {
       const buf = buffersRef.current.get(s.id);
@@ -882,7 +885,7 @@ export default function ShortsStudioPage() {
 
         <section className="glass rounded-3xl p-4 md:p-6">
           <div className="mb-5 flex gap-2 overflow-x-auto">
-            {(["story", "characters", "audio", "subtitles", "export"] as Tab[]).map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-5 py-2 text-sm font-bold capitalize ${tab === t ? "gradient-button" : "border border-white/15 text-zinc-300"}`}>{t}</button>)}
+            {(["story", "characters", "audio", "lyrics", "subtitles", "export"] as Tab[]).map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-5 py-2 text-sm font-bold capitalize ${tab === t ? "gradient-button" : "border border-white/15 text-zinc-300"}`}>{t}</button>)}
           </div>
 
           {tab === "story" && (
@@ -1041,6 +1044,15 @@ export default function ShortsStudioPage() {
               voices={voiceOptions.filter((v) => voiceMatchesGroup(v, voiceLanguageFilter))} selectedVoice={selectedVoice} setSelectedVoice={setSelectedVoice}
               voiceRate={voiceRate} setVoiceRate={setVoiceRate} voicePitch={voicePitch} setVoicePitch={setVoicePitch}
               bgmName={bgmName} sfxName={sfxName} onBgm={(f) => void attachBgm(f)} onRemoveBgm={removeBgm} onSfx={(f) => void attachSfx(f)} loop={loopPlayback} setLoop={setLoopPlayback} />
+          )}
+          {tab === "lyrics" && (
+            <LyricsPanel
+              lines={project.lyrics ?? []} setLines={(l) => setProject((pr) => ({ ...pr, lyrics: l }))}
+              songStart={project.songStart ?? 0} songLen={project.songLen ?? 30}
+              setClip={(st, len) => setProject((pr) => ({ ...pr, songStart: st, songLen: len }))}
+              songName={bgmName} getBuffer={() => bgmBufferRef.current} onSong={(f) => void attachBgm(f)} onRemoveSong={removeBgm}
+              now={uiT} onSeek={seek} fitLength={(len) => setProject((pr) => ({ ...pr, scenes: fitDurations(pr.scenes, len) }))}
+              goStyle={() => setTab("subtitles")} setStatus={setStatus} />
           )}
           {tab === "subtitles" && (
             <div className="space-y-4"><p className="text-sm font-bold">Subtitles & Captions</p>
