@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import StudioSwitcher from "../../components/StudioSwitcher";
 import { drawCharacter, preloadPhotoBackgrounds, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
+import CaptionPicker from "../../components/shorts/CaptionPicker";
+import { captionBox, DEFAULT_CAPTION, ensureCaptionFont, type CaptionConfig, type CaptionEdit } from "../../lib/shorts/captions";
 import { HISTORY_TOPICS } from "../../lib/shorts/history-templates";
 import { PHOTO_BACKGROUNDS, PHOTO_CATEGORIES } from "../../lib/shorts/photo-backgrounds";
 import { buildHistoryScript, buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
@@ -187,7 +189,7 @@ export default function ShortsStudioPage() {
   const [loopPlayback, setLoopPlayback] = useState(false);
   const [bgmName, setBgmName] = useState("");
   const [sfxName, setSfxName] = useState<Record<string, string>>({});
-  const [subtitleStyle, setSubtitleStyle] = useState<"karaoke" | "bold" | "minimal">("karaoke");
+  const [capCfg, setCapCfg] = useState<CaptionConfig>(DEFAULT_CAPTION);
   const voicePrefsRef = useRef({ selectedVoice, voiceRate, voicePitch });
   const [uiT, setUiT] = useState(0);
   const [status, setStatus] = useState("Studio ready hai. Play dabao ya script banao.");
@@ -220,7 +222,28 @@ export default function ShortsStudioPage() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
-  const optsRef = useRef({ captions, quality, captionStyle: subtitleStyle });
+  const optsRef = useRef<{ captions: boolean; quality: number; caption: CaptionConfig; captionEdit?: CaptionEdit | null }>({ captions, quality, caption: capCfg });
+  const guideRef = useRef<CaptionEdit>({});
+  const dragRef = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
+
+  const editingCaption = tab === "subtitles" && captions && !exporting;
+  const capDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!editingCaption) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { sx: e.clientX, sy: e.clientY, ox: capCfg.offX, oy: capCfg.offY };
+  };
+  const capMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragRef.current; if (!d) return;
+    const k = VW / e.currentTarget.getBoundingClientRect().width;
+    const maxX = Math.max(0, (VW - captionBox.w) / 2 - 10), maxUp = captionBox.cy - captionBox.h / 2 - 10, maxDown = VH - captionBox.cy - captionBox.h / 2 - 10;
+    let nx = Math.max(-maxX, Math.min(maxX, d.ox + (e.clientX - d.sx) * k)), ny = Math.max(-Math.max(0, maxUp), Math.min(Math.max(0, maxDown), d.oy + (e.clientY - d.sy) * k));
+    const snapX = Math.abs(nx) < 22, snapY = Math.abs(ny) < 22;
+    if (snapX) nx = 0; if (snapY) ny = 0;
+    guideRef.current = { snapX, snapY };
+    setCapCfg((c) => ({ ...c, offX: Math.round(nx), offY: Math.round(ny) }));
+  };
+  const capUp = () => { if (!dragRef.current) return; dragRef.current = null; guideRef.current = {}; setCapCfg((c) => ({ ...c })); };
+  useEffect(() => { void ensureCaptionFont(capCfg.font).then(() => window.dispatchEvent(new Event("reelmind-character-art-loaded"))); }, [capCfg.font]);
   const histRef = useRef<{ undo: Project[]; redo: Project[]; last: number }>({ undo: [], redo: [], last: 0 });
   const actionsRef = useRef({ undo: () => {}, redo: () => {}, toggle: () => {} });
   const tRef = useRef(0);
@@ -245,12 +268,15 @@ export default function ShortsStudioPage() {
   const backgroundCategories = ["All", ...Array.from(new Set(BACKGROUND_PRESETS.map((item) => item.category)))];
   const visibleBackgrounds = BACKGROUND_PRESETS.filter((item) => (backgroundCategory === "All" || item.category === backgroundCategory) && (item.name.toLowerCase().includes(backgroundSearch.toLowerCase()) || item.category.toLowerCase().includes(backgroundSearch.toLowerCase())));
 
+  useEffect(() => { try { const raw = localStorage.getItem("reelmind-caption-cfg"); if (raw) setCapCfg({ ...DEFAULT_CAPTION, ...JSON.parse(raw) }); } catch { /* ignore */ } }, []);
+  useEffect(() => { try { localStorage.setItem("reelmind-caption-cfg", JSON.stringify(capCfg)); } catch { /* ignore */ } }, [capCfg]);
+
   const visiblePhotos = PHOTO_BACKGROUNDS.filter((item) => (photoCategory === "All" || item.category === photoCategory) && (item.name.toLowerCase().includes(backgroundSearch.toLowerCase()) || item.category.toLowerCase().includes(backgroundSearch.toLowerCase())));
 
   const draw = useCallback((t: number, amp?: number) => {
     const c = canvasRef.current; const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
-    renderFrame(ctx, projectRef.current, t, { amp, captions: optsRef.current.captions, quality: optsRef.current.quality, captionStyle: optsRef.current.captionStyle });
+    renderFrame(ctx, projectRef.current, t, { amp, captions: optsRef.current.captions, quality: optsRef.current.quality, caption: optsRef.current.caption, captionEdit: optsRef.current.captionEdit });
   }, []);
 
   useEffect(() => {
@@ -316,10 +342,10 @@ export default function ShortsStudioPage() {
   }, [draw]);
 
   useEffect(() => {
-    projectRef.current = project; optsRef.current = { captions, quality, captionStyle: subtitleStyle }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
+    projectRef.current = project; optsRef.current = { captions, quality, caption: capCfg, captionEdit: editingCaption ? guideRef.current : null }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
     if (loaded) { try { localStorage.setItem(KEY, JSON.stringify(project)); } catch { /* storage full */ } }
     if (!playingRef.current) draw(tRef.current);
-  }, [project, captions, quality, subtitleStyle, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
+  }, [project, captions, quality, capCfg, editingCaption, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
 
   useEffect(() => {
     if (!loaded || !projectId) return;
@@ -407,6 +433,7 @@ export default function ShortsStudioPage() {
     stopPlayback();
     const proj = projectRef.current; const end = totalDuration(proj);
     await preloadPhotoBackgrounds(proj);
+    await ensureCaptionFont(optsRef.current.caption.font);
     const kit = ensureAudio(); await kit.ctx.resume();
     const startAt = kit.ctx.currentTime + 0.12;
     let acc = 0;
@@ -842,7 +869,7 @@ export default function ShortsStudioPage() {
       <div className="mx-auto grid max-w-7xl gap-6 px-4 pb-20 lg:grid-cols-[380px_1fr]">
         <section className="glass h-fit rounded-3xl p-4 lg:sticky lg:top-4">
           <div className="mb-3 flex items-center justify-between text-xs text-zinc-400"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span className="flex items-center gap-2">9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)} <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
-          <div className="relative mx-auto w-full max-w-[340px]"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="aspect-[9/16] max-h-[68vh] w-full rounded-2xl border border-white/10 bg-black shadow-2xl" />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div>
+          <div className="relative mx-auto w-full max-w-[340px]"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="aspect-[9/16] max-h-[68vh] w-full rounded-2xl border border-white/10 bg-black shadow-2xl" style={editingCaption ? { touchAction: "none", cursor: "grab" } : undefined} onPointerDown={capDown} onPointerMove={capMove} onPointerUp={capUp} onPointerCancel={capUp} />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div>
           <input type="range" min={0} max={total} step={0.05} value={Math.min(uiT, total)} aria-label="Timeline" className="mt-4 w-full accent-fuchsia-500"
             onChange={(e) => seek(Number(e.target.value))} />
           <div className="mt-1 flex justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><span>{fmt(total)}</span></div>
@@ -1018,9 +1045,7 @@ export default function ShortsStudioPage() {
           {tab === "subtitles" && (
             <div className="space-y-4"><p className="text-sm font-bold">Subtitles & Captions</p>
               <label className="flex items-center gap-3 text-xs"><input type="checkbox" checked={captions} onChange={e=>setCaptions(e.target.checked)}/>Show subtitles in preview and export</label>
-              <label className="block max-w-sm"><span className="label">CAPTION STYLE</span><select className="field" value={subtitleStyle} onChange={e=>setSubtitleStyle(e.target.value as typeof subtitleStyle)}><option value="karaoke">Karaoke word highlight</option><option value="bold">Bold captions</option><option value="minimal">Minimal captions</option></select></label>
-              <div className="rounded-xl border border-white/10 bg-black/20 p-5 text-center"><span className="text-[10px] text-zinc-500">PREVIEW</span><p className="mt-4 text-lg font-extrabold">{active.text.split(/\s+/).slice(0,8).map((w,i)=><span key={i} className={subtitleStyle==="karaoke"&&i===2?"rounded bg-fuchsia-600 px-1":" "}>{w} </span>)}</p></div>
-              <p className="text-xs text-zinc-500">Caption style preview aur export dono mein lagti hai.</p>
+              <CaptionPicker cfg={capCfg} setCfg={setCapCfg} sampleText={active.text} />
             </div>
           )}
           {tab === "export" && (

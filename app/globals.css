@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Caveat:wght@400;700&family=Dancing+Script:wght@400;700&family=Poppins:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Bebas+Neue&family=Caveat:wght@400;700&family=Dancing+Script:wght@400;700&family=Pacifico&family=Poppins:wght@400;500;600;700;800;900&family=Baloo+2:wght@600;800&family=Hind:wght@600;700&family=Kalam:wght@700&family=Rozha+One&family=Yatra+One&family=Noto+Sans+Devanagari:wght@700;800&display=swap');
 @import "tailwindcss";
 
 :root { color-scheme: dark; --bg:#090711; --panel:#12101e; --muted:#a6a1b8; --line:rgba(255,255,255,.1); }
