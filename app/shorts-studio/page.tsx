@@ -76,7 +76,7 @@ function peaksOf(b: AudioBuffer, n = 80): number[] {
 }
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 type StoredAudioAsset = { key: string; name: string; blob: Blob };
-type ShortsSettings = { captions: boolean; quality: number; voicePreview: boolean; selectedVoice: string; voiceRate: number; voicePitch: number; safeZone: boolean; loopPlayback: boolean; subtitleStyle: "karaoke" | "bold" | "minimal" };
+type ShortsSettings = { captions: boolean; quality: number; voicePreview: boolean; selectedVoice: string; voiceRate: number; voicePitch: number; safeZone: boolean; loopPlayback: boolean; subtitleStyle: "karaoke" | "bold" | "minimal"; captionConfig?: CaptionConfig };
 const AUDIO_DB = "reelmind-shorts-audio-v1";
 const AUDIO_STORE = "assets";
 const VOICE_GROUPS = [
@@ -319,7 +319,7 @@ export default function ShortsStudioPage() {
           if (typeof payload.settings.voicePitch === "number") setVoicePitch(payload.settings.voicePitch);
           if (typeof payload.settings.safeZone === "boolean") setSafeZone(payload.settings.safeZone);
           if (typeof payload.settings.loopPlayback === "boolean") setLoopPlayback(payload.settings.loopPlayback);
-          if (payload.settings.subtitleStyle) setSubtitleStyle(payload.settings.subtitleStyle);
+          if (payload.settings.captionConfig) setCapCfg({ ...DEFAULT_CAPTION, ...(payload.settings.captionConfig as Partial<CaptionConfig>) }); else if (payload.settings.subtitleStyle) setCapCfg({ ...DEFAULT_CAPTION, style: payload.settings.subtitleStyle as CaptionConfig["style"] });
         }
         if (payload?.audioAssets) await replaceAudioAssets(payload.audioAssets);
         if (workspaceProject) {
@@ -361,14 +361,14 @@ export default function ShortsStudioPage() {
           updatedAt: Date.now(),
           payload: {
             project,
-            settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, subtitleStyle },
+            settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, captionConfig: capCfg, subtitleStyle: (["karaoke", "bold", "minimal"] as string[]).includes(capCfg.style) ? capCfg.style : "karaoke" },
             audioAssets: assets
           }
         });
       })().catch((error) => setStatus(error instanceof Error ? `Save failed: ${error.message}` : "Could not save local project."));
     }, 500);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [loaded, projectId, projectName, project, captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, subtitleStyle, audioNames, bgmName, sfxName]);
+  }, [loaded, projectId, projectName, project, captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, capCfg, audioNames, bgmName, sfxName]);
 
   const ensureAudio = (): AudioKit => {
     if (kitRef.current) return kitRef.current;
@@ -761,7 +761,7 @@ export default function ShortsStudioPage() {
         id, name, studio: "shorts", updatedAt: Date.now(),
         payload: {
           project,
-          settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, subtitleStyle },
+          settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, captionConfig: capCfg, subtitleStyle: (["karaoke", "bold", "minimal"] as string[]).includes(capCfg.style) ? capCfg.style : "karaoke" },
           audioAssets: await listAudioAssets()
         }
       });
@@ -803,7 +803,7 @@ export default function ShortsStudioPage() {
         version: 1,
         title: projectName,
         project,
-        settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, subtitleStyle },
+        settings: { captions, quality, voicePreview, selectedVoice, voiceRate, voicePitch, safeZone, loopPlayback, captionConfig: capCfg, subtitleStyle: (["karaoke", "bold", "minimal"] as string[]).includes(capCfg.style) ? capCfg.style : "karaoke" },
         audioAssets: assets
       };
       const url = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: "application/json" }));
@@ -850,7 +850,7 @@ export default function ShortsStudioPage() {
         if (typeof imported.settings.voicePitch === "number") setVoicePitch(imported.settings.voicePitch);
         if (typeof imported.settings.safeZone === "boolean") setSafeZone(imported.settings.safeZone);
         if (typeof imported.settings.loopPlayback === "boolean") setLoopPlayback(imported.settings.loopPlayback);
-        if (imported.settings.subtitleStyle) setSubtitleStyle(imported.settings.subtitleStyle);
+        if (imported.settings.captionConfig) setCapCfg({ ...DEFAULT_CAPTION, ...(imported.settings.captionConfig as Partial<CaptionConfig>) }); else if (imported.settings.subtitleStyle) setCapCfg({ ...DEFAULT_CAPTION, style: imported.settings.subtitleStyle as CaptionConfig["style"] });
       }
       setProjectName(name);
       setProjectId(id);
