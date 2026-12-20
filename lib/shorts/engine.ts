@@ -673,6 +673,8 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   ctx.fillStyle = "#fff"; ctx.fillRect(60, 70, (VW - 120) * clamp(t / Math.max(0.1, total)), 8);
   ctx.font = "700 30px Poppins, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillText("ReelMind AI", 60, 120);
   // scene fade in/out
-  const fade = Math.max(clamp(1 - local / 0.25), clamp((local - (scene.duration - 0.2)) / 0.2) * 0.6);
+  // first scene opens clean (so the paused preview is never a black frame); later scenes dip softly, never fully black
+  const fadeIn = info.index === 0 ? 0 : clamp(1 - local / 0.25) * 0.6;
+  const fade = Math.max(fadeIn, clamp((local - (scene.duration - 0.2)) / 0.2) * 0.6);
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, VW, VH); }
 }

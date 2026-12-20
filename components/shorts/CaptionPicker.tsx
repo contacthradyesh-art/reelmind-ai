@@ -135,7 +135,7 @@ export default function CaptionPicker({ cfg, setCfg, sampleText }: { cfg: Captio
           </div>
         </Section>
       </div>
-      <div className="lg:sticky lg:top-4 lg:h-fit">
+      <div className="hidden lg:sticky lg:top-4 lg:block lg:h-fit">
         <p className="label text-center">LIVE PREVIEW</p>
         <LivePreview cfg={cfg} text={sampleText} />
         <p className="mt-2 text-center text-[10px] text-zinc-500">Ye wahi caption hai jo preview aur export me aayegi.</p>

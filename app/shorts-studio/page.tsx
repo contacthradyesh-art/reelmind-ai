@@ -218,6 +218,7 @@ export default function ShortsStudioPage() {
   const [backgroundSearch, setBackgroundSearch] = useState("");
   const [backgroundCategory, setBackgroundCategory] = useState("All");
   const [autoBg, setAutoBg] = useState(true);
+  const [pinPreview, setPinPreview] = useState(true);
   const [bgMode, setBgMode] = useState<"photo" | "gradient">("photo");
   const [photoCategory, setPhotoCategory] = useState("All");
   const [photoLimit, setPhotoLimit] = useState(60);
@@ -865,27 +866,28 @@ export default function ShortsStudioPage() {
 
   return (
     <main className="site-bg min-h-screen text-white">
-      <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5">
-        <Link href="/" className="flex items-center gap-3 font-bold"><span className="gradient-button grid h-9 w-9 place-items-center rounded-xl">R</span>ReelMind <span className="gradient-text">AI</span></Link>
-        <div className="flex items-center gap-2"><StudioSwitcher active="shorts" /><button onClick={() => void startNewProject()} className="rounded-xl border border-white/15 px-3 py-2 text-xs">New</button><button onClick={() => void saveNamedProject()} className="rounded-xl border border-white/15 px-3 py-2 text-xs">Save project</button><button onClick={() => void exportProjectBackup()} className="rounded-xl border border-white/15 px-3 py-2 text-xs">Backup</button><label className="cursor-pointer rounded-xl border border-white/15 px-3 py-2 text-xs">Import<input type="file" accept="application/json,.json" className="hidden" onChange={e=>{void importProjectBackup(e.target.files?.[0]);e.target.value="";}}/></label></div>
+      <nav className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-3 px-4 py-4 md:py-5">
+        <div className="order-1"><Link href="/" className="flex items-center gap-3 whitespace-nowrap font-bold"><span className="gradient-button grid h-9 w-9 place-items-center rounded-xl">R</span>ReelMind <span className="gradient-text">AI</span></Link></div>
+        <div className="order-3 w-full md:order-2 md:w-auto"><StudioSwitcher active="shorts" /></div>
+        <div className="order-2 flex items-center gap-2 md:order-3"><button onClick={() => void startNewProject()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold">New</button><button onClick={() => void saveNamedProject()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold"><span className="hidden sm:inline">Save project</span><span className="sm:hidden">Save</span></button><button onClick={() => void exportProjectBackup()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold">Backup</button><label className="btn-ghost cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold">Import<input type="file" accept="application/json,.json" className="hidden" onChange={e=>{void importProjectBackup(e.target.files?.[0]);e.target.value="";}}/></label></div>
       </nav>
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 pb-20 lg:grid-cols-[380px_1fr]">
-        <section className="glass h-fit rounded-3xl p-4 lg:sticky lg:top-4">
-          <div className="mb-3 flex items-center justify-between text-xs text-zinc-400"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span className="flex items-center gap-2">9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)} <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
-          <div className="relative mx-auto w-full max-w-[340px]"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="aspect-[9/16] max-h-[68vh] w-full rounded-2xl border border-white/10 bg-black shadow-2xl" style={editingCaption ? { touchAction: "none", cursor: "grab" } : undefined} onPointerDown={capDown} onPointerMove={capMove} onPointerUp={capUp} onPointerCancel={capUp} />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div>
-          <input type="range" min={0} max={total} step={0.05} value={Math.min(uiT, total)} aria-label="Timeline" className="mt-4 w-full accent-fuchsia-500"
+      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 pb-20 lg:grid lg:grid-cols-[380px_minmax(0,1fr)]">
+        <section className={`glass h-fit min-w-0 rounded-3xl p-2.5 sm:p-4 lg:sticky lg:top-4 ${pinPreview ? "sticky top-1 z-30" : ""}`}>
+          <div className="mb-3 hidden items-center justify-between text-xs text-zinc-400 lg:flex"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span className="flex items-center gap-2">9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)} <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
+          <div className="relative mx-auto w-fit max-w-[340px] lg:w-full"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="mx-auto aspect-[9/16] h-[27vh] w-auto rounded-2xl border border-white/10 bg-black shadow-2xl lg:h-auto lg:max-h-[68vh] lg:w-full" style={editingCaption ? { touchAction: "none", cursor: "grab" } : undefined} onPointerDown={capDown} onPointerMove={capMove} onPointerUp={capUp} onPointerCancel={capUp} />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div>
+          <input type="range" min={0} max={total} step={0.05} value={Math.min(uiT, total)} aria-label="Timeline" className="mt-3 w-full accent-fuchsia-500 lg:mt-4"
             onChange={(e) => seek(Number(e.target.value))} />
-          <div className="mt-1 flex justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><span>{fmt(total)}</span></div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button disabled={exporting} onClick={() => (playing ? stopPlayback() : startPlayback(tRef.current >= total - 0.05 ? 0 : tRef.current, false))} className="gradient-button rounded-xl py-3 text-sm font-bold disabled:opacity-50">{playing && !exporting ? "⏸ Pause" : "▶ Play"}</button>
-            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length&&!window.confirm(`${missing.length} scene(s) mein voiceover nahi hai. Bina voice ke (sirf BGM/SFX ke saath) export karna hai? Cancel dabake Audio tab mein voice add kar sakte ho.`)){setStatus("Audio tab mein record, attach ya AI voice se voice add karo.");setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-3 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
+          <div className="mt-1 flex items-center justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><button type="button" onClick={() => setPinPreview((v) => !v)} className="rounded-full border border-white/15 px-2.5 py-0.5 text-[10px] lg:hidden">{pinPreview ? "📌 Pinned" : "📍 Pin preview"}</button><span>{fmt(total)}</span></div>
+          <div className="mt-1.5 grid grid-cols-2 gap-2 lg:mt-3">
+            <button disabled={exporting} onClick={() => (playing ? stopPlayback() : startPlayback(tRef.current >= total - 0.05 ? 0 : tRef.current, false))} className="gradient-button rounded-xl py-2 text-sm font-bold disabled:opacity-50 lg:py-3">{playing && !exporting ? "⏸ Pause" : "▶ Play"}</button>
+            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length&&!window.confirm(`${missing.length} scene(s) mein voiceover nahi hai. Bina voice ke (sirf BGM/SFX ke saath) export karna hai? Cancel dabake Audio tab mein voice add kar sakte ho.`)){setStatus("Audio tab mein record, attach ya AI voice se voice add karo.");setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-2 lg:py-3 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
           </div>
-          <p className="mt-3 text-xs leading-5 text-zinc-400">{status}</p>
+          <p className="mt-1.5 line-clamp-1 text-[11px] leading-4 text-zinc-400 lg:mt-3 lg:line-clamp-none lg:text-xs lg:leading-5">{status}</p>
         </section>
 
-        <section className="glass rounded-3xl p-4 md:p-6">
-          <div className="mb-5 flex gap-2 overflow-x-auto">
-            {(["story", "characters", "audio", "lyrics", "subtitles", "export"] as Tab[]).map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-full px-5 py-2 text-sm font-bold capitalize ${tab === t ? "gradient-button" : "border border-white/15 text-zinc-300"}`}>{t}</button>)}
+        <section className="glass min-w-0 rounded-3xl p-4 md:p-6">
+          <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {(["story", "characters", "audio", "lyrics", "subtitles", "export"] as Tab[]).map((t) => <button key={t} onClick={() => setTab(t)} className={`flex items-center justify-center gap-1.5 rounded-2xl px-2 py-2.5 text-xs font-bold capitalize sm:text-sm ${tab === t ? "gradient-button" : "border border-white/15 text-zinc-300 hover:bg-white/5"}`}><span aria-hidden>{({ story: "📖", characters: "🧑‍🎨", audio: "🎙", lyrics: "🎵", subtitles: "💬", export: "📤" } as Record<string, string>)[t]}</span>{t}</button>)}
           </div>
 
           {tab === "story" && (

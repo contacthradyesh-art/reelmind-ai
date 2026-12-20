@@ -3,8 +3,8 @@
 
 :root { color-scheme: dark; --bg:#090711; --panel:#12101e; --muted:#a6a1b8; --line:rgba(255,255,255,.1); }
 * { box-sizing:border-box; }
-html { scroll-behavior:smooth;min-height:100%;height:auto;overflow-x:hidden;overflow-y:auto; }
-body { margin:0;min-height:100%;height:auto;overflow-x:hidden;overflow-y:auto;background:var(--bg);color:#f8f7ff;font-family:Poppins,Arial,sans-serif; }
+html { scroll-behavior:smooth;min-height:100%;height:auto;overflow-x:clip; }
+body { margin:0;min-height:100%;height:auto;overflow-x:clip;background:var(--bg);color:#f8f7ff;font-family:Poppins,Arial,sans-serif; }
 button,input,select,textarea { font:inherit; }
 button { cursor:pointer; }
 button:disabled { cursor:not-allowed; }
@@ -14,7 +14,13 @@ button:disabled { cursor:not-allowed; }
 .gradient-button { background:linear-gradient(100deg,#9333ea,#db2777);box-shadow:0 10px 35px rgba(168,85,247,.22); }
 .glass { background:rgba(19,16,31,.78);border:1px solid var(--line);backdrop-filter:blur(18px); }
 .field { width:100%;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:#0d0b16;padding:10px 12px;color:#fff;outline:none; }
-.field:focus { border-color:#c084fc;box-shadow:0 0 0 3px rgba(192,132,252,.12); }
+.field { transition:border-color .2s,box-shadow .2s,background .2s; }
+.field:hover { border-color:rgba(255,255,255,.24); }
+.field:focus { border-color:#c084fc;box-shadow:0 0 0 3px rgba(192,132,252,.16);background:#110e1c; }
+.field::placeholder { color:#6c6684; }
+select.field { appearance:none;-webkit-appearance:none;padding-right:36px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a78bfa' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 12px center; }
+textarea.field { resize:vertical;line-height:1.55; }
+@media (pointer:coarse) { .field { min-height:46px;font-size:16px; } button,.btn-ghost { min-height:36px; } }
 .label { display:block;margin-bottom:7px;color:#c7c2d6;font-size:11px;font-weight:700;letter-spacing:.04em; }
 
 .editor-shell { background:radial-gradient(ellipse at 50% -10%,rgba(115,52,180,.16),transparent 42%),#0a0910; padding-bottom:0;height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column; }
