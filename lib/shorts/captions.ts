@@ -31,6 +31,7 @@ export const CAPTION_FONTS: { id: string; label: string; css: string; weight: nu
   { id: "rozha", label: "Rozha One", css: '"Rozha One"', weight: 400, hindi: true },
   { id: "yatra", label: "Yatra One", css: '"Yatra One"', weight: 400, hindi: true },
 ];
+export const fontStack = (id: string) => { const f = fontById(id); return `${f.weight} ${f.css}, "Noto Sans Devanagari", sans-serif`; };
 const fontById = (id: string) => CAPTION_FONTS.find((f) => f.id === id) ?? CAPTION_FONTS[0];
 
 /** Makes sure a caption font is downloaded before it is drawn on the canvas (canvas never waits for fonts by itself). */
@@ -117,9 +118,9 @@ function layout(ctx: Ctx, toks: { w: string; i: number }[], base: number, maxW: 
   }
 }
 
-export type CaptionEdit = { snapX?: boolean; snapY?: boolean };
+export type CaptionEdit = { show?: boolean; snapX?: boolean; snapY?: boolean };
 /** Size of the caption box last drawn in editor mode; used to keep dragging inside the video. */
-export const captionBox = { w: 0, h: 0, cy: 960 };
+export const captionBox = { x: 0, y: 0, w: 0, h: 0, cy: 960 };
 
 export function drawCaption(ctx: Ctx, rawText: string, progress: number, speakerAccent: string, panelTop: number, config: Partial<CaptionConfig>, edit?: CaptionEdit | null) {
   const cfg: CaptionConfig = { ...DEFAULT_CAPTION, ...config };
@@ -256,7 +257,9 @@ export function drawCaption(ctx: Ctx, rawText: string, progress: number, speaker
   ctx.restore();
   if (cfg.pos === "panel" && ACCENT_LINE.has(style)) { ctx.fillStyle = speakerAccent; ctx.fillRect(75, panelTop + 18, VW - 150, 6); }
   if (edit) {
-    captionBox.w = box.w + 80; captionBox.h = box.h + 52; captionBox.cy = R.cy;
+    captionBox.x = box.x - 40; captionBox.y = box.y - 26; captionBox.w = box.w + 80; captionBox.h = box.h + 52; captionBox.cy = R.cy;
+  }
+  if (edit?.show) {
     // editor-only overlay: selection frame, handles and snap guides (never drawn in export)
     ctx.save(); ctx.strokeStyle = "#e879f9"; ctx.lineWidth = 4; ctx.setLineDash([18, 12]);
     const px = box.x - 40, py = box.y - 26, pw = box.w + 80, ph = box.h + 52; ctx.strokeRect(px, py, pw, ph); ctx.setLineDash([]);

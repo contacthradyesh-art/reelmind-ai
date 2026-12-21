@@ -65,12 +65,12 @@ export default function LyricsPanel(p: Props) {
           {p.songName && <><span className="max-w-[220px] truncate text-xs text-zinc-300">{p.songName} · {Math.round(songDur)}s</span><button type="button" onClick={p.onRemoveSong} className={lineBtn}>Hatao</button></>}
         </div>
         {buf && (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid gap-3">
             <label className="text-xs text-zinc-300">Gaane ka kaunsa hissa: {fmt(p.songStart)}s se
               <input type="range" min={0} max={maxStart} step={0.5} value={Math.min(p.songStart, maxStart)} onChange={(e) => p.setClip(Number(e.target.value), Math.min(p.songLen, songDur - Number(e.target.value)))} className="mt-1 w-full accent-fuchsia-500" /></label>
             <label className="text-xs text-zinc-300">Reel ki length: {fmt(p.songLen)}s
               <input type="range" min={5} max={Math.max(6, Math.min(90, Math.floor(songDur - p.songStart)))} step={1} value={p.songLen} onChange={(e) => p.setClip(p.songStart, Number(e.target.value))} className="mt-1 w-full accent-fuchsia-500" /></label>
-            <p className="text-[11px] text-zinc-500 sm:col-span-2">Clip wahan se shuru karo jahan gaana (gaayak ki awaaz) shuru hota hai. Chhota clip = lyrics jaldi aur zyada sahi.</p>
+            <p className="text-[11px] text-zinc-500">Clip wahan se shuru karo jahan gaana (gaayak ki awaaz) shuru hota hai. Chhota clip = lyrics jaldi aur zyada sahi.</p>
           </div>
         )}
       </div>

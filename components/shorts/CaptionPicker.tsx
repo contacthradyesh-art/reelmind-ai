@@ -43,31 +43,11 @@ function Swatches({ value, onChange, auto, none, label }: { value: string; onCha
   );
 }
 
-function LivePreview({ cfg, text }: { cfg: CaptionConfig; text: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const cfgRef = useRef(cfg); cfgRef.current = cfg;
-  const textRef = useRef(text); textRef.current = text;
-  useEffect(() => {
-    const ctx = ref.current?.getContext("2d"); if (!ctx) return;
-    let raf = 0; const start = performance.now();
-    const tick = (now: number) => {
-      const dur = Math.max(2500, Math.min(7000, textRef.current.split(/\s+/).length * 420));
-      const p = ((now - start) % (dur + 600)) / dur;
-      ctx.setTransform(0.25, 0, 0, 0.25, 0, 0); paintBg(ctx, true);
-      drawCaption(ctx, textRef.current || SAMPLE, Math.min(1, p), "#a855f7", 1620, cfgRef.current);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  return <canvas ref={ref} width={270} height={480} className="mx-auto block w-[200px] rounded-xl border border-white/10" />;
-}
-
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <div className="rounded-2xl border border-white/10 bg-black/20 p-4"><p className="mb-3 text-[11px] font-extrabold tracking-widest text-fuchsia-300">{title}</p>{children}</div>
 );
 
-export default function CaptionPicker({ cfg, setCfg, sampleText }: { cfg: CaptionConfig; setCfg: (c: CaptionConfig) => void; sampleText: string }) {
+export default function CaptionPicker({ cfg, setCfg }: { cfg: CaptionConfig; setCfg: (c: CaptionConfig) => void; sampleText?: string }) {
   const [tick, setTick] = useState(0);
   useEffect(() => { void Promise.all(CAPTION_FONTS.map((f) => ensureCaptionFont(f.id))).then(() => setTick((n) => n + 1)); }, []);
   const set = (patch: Partial<CaptionConfig>) => { setCfg({ ...cfg, ...patch }); if (patch.font) void ensureCaptionFont(patch.font).then(() => setTick((n) => n + 1)); };
@@ -75,25 +55,25 @@ export default function CaptionPicker({ cfg, setCfg, sampleText }: { cfg: Captio
   const hint = CAPTION_STYLES.find((s) => s.id === cfg.style)?.hint;
   const moved = cfg.offX !== 0 || cfg.offY !== 0;
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_220px]">
+    <div className="space-y-5">
       <div className="space-y-4">
         <div className="rounded-xl border border-fuchsia-300/30 bg-fuchsia-500/10 px-4 py-3 text-xs text-fuchsia-100">✋ Seedha video preview me caption ko <b>ungli ya mouse se khinch kar</b> kahin bhi rakh sakte ho. Beech me aate hi guide line dikhegi.</div>
 
         <Section title="READY LOOKS">
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+          <div className="grid grid-cols-3 gap-2">
             {CAPTION_LOOKS.map((l) => <Thumb key={l.id} cfg={{ ...DEFAULT_CAPTION, ...l.cfg }} label={l.label} tick={tick} on={false} onPick={() => { setCfg({ ...DEFAULT_CAPTION, ...l.cfg }); if (l.cfg.font) void ensureCaptionFont(l.cfg.font).then(() => setTick((n) => n + 1)); }} />)}
           </div>
         </Section>
 
         <Section title={`ANIMATION STYLE (${CAPTION_STYLES.length})`}>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-3 gap-2">
             {CAPTION_STYLES.map((s) => <Thumb key={s.id} cfg={{ ...cfg, style: s.id }} label={s.label} tick={tick} on={cfg.style === s.id} onPick={() => set({ style: s.id })} />)}
           </div>
           {hint && <p className="mt-2 text-[11px] text-zinc-400">{hint}</p>}
         </Section>
 
         <Section title="FONT">
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-3 gap-2">
             {CAPTION_FONTS.map((f) => (
               <button key={f.id} type="button" onClick={() => set({ font: f.id })} className={`rounded-xl border px-2 py-3 text-center ${cfg.font === f.id ? "border-fuchsia-300 bg-fuchsia-500/20" : "border-white/15"}`}>
                 <span className="block text-xl leading-tight" style={{ fontFamily: `${f.css}, "Noto Sans Devanagari", sans-serif`, fontWeight: f.weight }}>Aa कख</span>
@@ -134,11 +114,6 @@ export default function CaptionPicker({ cfg, setCfg, sampleText }: { cfg: Captio
             {moved && <button type="button" onClick={() => set({ offX: 0, offY: 0 })} className="rounded-lg border border-amber-300/40 px-3 py-2 text-[11px] font-bold text-amber-200">↺ Position reset</button>}
           </div>
         </Section>
-      </div>
-      <div className="hidden lg:sticky lg:top-4 lg:block lg:h-fit">
-        <p className="label text-center">LIVE PREVIEW</p>
-        <LivePreview cfg={cfg} text={sampleText} />
-        <p className="mt-2 text-center text-[10px] text-zinc-500">Ye wahi caption hai jo preview aur export me aayegi.</p>
       </div>
     </div>
   );

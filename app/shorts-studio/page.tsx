@@ -5,6 +5,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import StudioSwitcher from "../../components/StudioSwitcher";
 import { drawCharacter, preloadPhotoBackgrounds, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
 import CaptionPicker from "../../components/shorts/CaptionPicker";
+import ContextBar, { type Selection } from "../../components/shorts/ContextBar";
+import ElementsPanel from "../../components/shorts/ElementsPanel";
+import PagesStrip from "../../components/shorts/PagesStrip";
+import TemplatesPanel from "../../components/shorts/TemplatesPanel";
+import ToolRail, { type Tool } from "../../components/shorts/ToolRail";
+import { pickPhotoBackground } from "../../lib/shorts/auto-background";
+import { hitElement, hitHandle } from "../../lib/shorts/elements";
 import LyricsPanel from "../../components/shorts/LyricsPanel";
 import { fitDurations } from "../../lib/shorts/lyrics";
 import { captionBox, DEFAULT_CAPTION, ensureCaptionFont, type CaptionConfig, type CaptionEdit } from "../../lib/shorts/captions";
@@ -14,12 +21,12 @@ import { buildHistoryScript, buildLocalScript, toScenes, type RawScene, type Scr
 import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
 import Timeline from "../../components/shorts/Timeline";
 import AudioTab from "../../components/shorts/AudioTab";
-import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene } from "../../lib/shorts/types";
+import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene, type SceneElement } from "../../lib/shorts/types";
 import { loadWorkspaceProject, saveWorkspaceProject } from "../../lib/workspace/project-library";
 
 const KEY = "reelmind-shorts-v1";
 type AudioKit = { ctx: AudioContext; analyser: AnalyserNode; dest: MediaStreamAudioDestinationNode };
-type Tab = "story" | "characters" | "audio" | "lyrics" | "subtitles" | "export";
+type Tab = Tool;
 
 function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void }) {
   return (
@@ -225,27 +232,8 @@ export default function ShortsStudioPage() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectRef = useRef(project);
-  const optsRef = useRef<{ captions: boolean; quality: number; caption: CaptionConfig; captionEdit?: CaptionEdit | null }>({ captions, quality, caption: capCfg });
-  const guideRef = useRef<CaptionEdit>({});
-  const dragRef = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
+  const optsRef = useRef<{ captions: boolean; quality: number; caption: CaptionConfig; captionEdit?: CaptionEdit | null; selectedElementId?: string | null; guides?: { snapX?: boolean; snapY?: boolean } | null }>({ captions, quality, caption: capCfg });
 
-  const editingCaption = (tab === "subtitles" || tab === "lyrics") && captions && !exporting;
-  const capDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!editingCaption) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { sx: e.clientX, sy: e.clientY, ox: capCfg.offX, oy: capCfg.offY };
-  };
-  const capMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const d = dragRef.current; if (!d) return;
-    const k = VW / e.currentTarget.getBoundingClientRect().width;
-    const maxX = Math.max(0, (VW - captionBox.w) / 2 - 10), maxUp = captionBox.cy - captionBox.h / 2 - 10, maxDown = VH - captionBox.cy - captionBox.h / 2 - 10;
-    let nx = Math.max(-maxX, Math.min(maxX, d.ox + (e.clientX - d.sx) * k)), ny = Math.max(-Math.max(0, maxUp), Math.min(Math.max(0, maxDown), d.oy + (e.clientY - d.sy) * k));
-    const snapX = Math.abs(nx) < 22, snapY = Math.abs(ny) < 22;
-    if (snapX) nx = 0; if (snapY) ny = 0;
-    guideRef.current = { snapX, snapY };
-    setCapCfg((c) => ({ ...c, offX: Math.round(nx), offY: Math.round(ny) }));
-  };
-  const capUp = () => { if (!dragRef.current) return; dragRef.current = null; guideRef.current = {}; setCapCfg((c) => ({ ...c })); };
   useEffect(() => { void ensureCaptionFont(capCfg.font).then(() => window.dispatchEvent(new Event("reelmind-character-art-loaded"))); }, [capCfg.font]);
   const histRef = useRef<{ undo: Project[]; redo: Project[]; last: number }>({ undo: [], redo: [], last: 0 });
   const actionsRef = useRef({ undo: () => {}, redo: () => {}, toggle: () => {} });
@@ -266,6 +254,95 @@ export default function ShortsStudioPage() {
 
   const total = totalDuration(project);
   const active = project.scenes.find((s) => s.id === activeId) ?? project.scenes[0];
+  const capEditRef = useRef<CaptionEdit>({});
+  const elGuideRef = useRef<{ snapX?: boolean; snapY?: boolean }>({});
+  type Drag = { mode: "move" | "scale" | "rotate" | "caption"; id?: string; sx: number; sy: number; ox: number; oy: number; osize?: number; d0?: number };
+  const dragRef = useRef<Drag | null>(null);
+  const lastTap = useRef<{ id: string; t: number } | null>(null);
+  const scratchRef = useRef<CanvasRenderingContext2D | null>(null);
+  const [selection, setSelection] = useState<{ kind: "caption" } | { kind: "element"; id: string } | null>(null);
+  const clampN = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  const getScratch = () => (scratchRef.current ??= document.createElement("canvas").getContext("2d"));
+  const toCanvas = (e: React.PointerEvent<HTMLCanvasElement>) => { const r = e.currentTarget.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * VW, y: ((e.clientY - r.top) / r.height) * VH }; };
+
+  const canvasDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (exporting) return;
+    const ctx = getScratch(); if (!ctx) return;
+    const pt = toCanvas(e); const els = active.elements ?? [];
+    const selEl = selection?.kind === "element" ? els.find((x) => x.id === selection.id) : undefined;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (selEl) {
+      const part = hitHandle(ctx, selEl, pt.x, pt.y, e.pointerType === "touch" ? 72 : 56);
+      if (part) { dragRef.current = { mode: part, id: selEl.id, sx: pt.x, sy: pt.y, ox: selEl.x, oy: selEl.y, osize: selEl.size, d0: Math.max(30, Math.hypot(pt.x - selEl.x, pt.y - selEl.y)) }; return; }
+    }
+    const hit = hitElement(ctx, els, pt.x, pt.y);
+    if (hit) {
+      const el = els.find((x) => x.id === hit)!;
+      setSelection({ kind: "element", id: hit });
+      dragRef.current = { mode: "move", id: hit, sx: pt.x, sy: pt.y, ox: el.x, oy: el.y };
+      const now = Date.now();
+      if (lastTap.current?.id === hit && now - lastTap.current.t < 380 && el.kind !== "shape") setTab("elements");
+      lastTap.current = { id: hit, t: now }; return;
+    }
+    if (captions && pt.x >= captionBox.x && pt.x <= captionBox.x + captionBox.w && pt.y >= captionBox.y && pt.y <= captionBox.y + captionBox.h) {
+      setSelection({ kind: "caption" }); dragRef.current = { mode: "caption", sx: pt.x, sy: pt.y, ox: capCfg.offX, oy: capCfg.offY }; return;
+    }
+    setSelection(null); dragRef.current = null;
+  };
+  const canvasMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragRef.current; if (!d) return;
+    const pt = toCanvas(e), dx = pt.x - d.sx, dy = pt.y - d.sy;
+    if (d.mode === "caption") {
+      const maxX = Math.max(0, (VW - captionBox.w) / 2 - 10), maxUp = Math.max(0, captionBox.cy - captionBox.h / 2 - 10), maxDown = Math.max(0, VH - captionBox.cy - captionBox.h / 2 - 10);
+      let nx = clampN(d.ox + dx, -maxX, maxX), ny = clampN(d.oy + dy, -maxUp, maxDown);
+      const snapX = Math.abs(nx) < 22, snapY = Math.abs(ny) < 22; if (snapX) nx = 0; if (snapY) ny = 0;
+      capEditRef.current.snapX = snapX; capEditRef.current.snapY = snapY;
+      setCapCfg((c) => ({ ...c, offX: Math.round(nx), offY: Math.round(ny) }));
+    } else if (d.mode === "move") {
+      let nx = clampN(d.ox + dx, 0, VW), ny = clampN(d.oy + dy, 0, VH);
+      const snapX = Math.abs(nx - VW / 2) < 16, snapY = Math.abs(ny - VH / 2) < 16; if (snapX) nx = VW / 2; if (snapY) ny = VH / 2;
+      elGuideRef.current = { snapX, snapY }; patchEl(d.id!, { x: Math.round(nx), y: Math.round(ny) }, true);
+    } else if (d.mode === "scale") {
+      const dist = Math.hypot(pt.x - d.ox, pt.y - d.oy); patchEl(d.id!, { size: Math.round(clampN((d.osize! * dist) / d.d0!, 24, 1100)) }, true);
+    } else {
+      let r = ((Math.atan2(pt.y - d.oy, pt.x - d.ox) * 180) / Math.PI + 90 + 540) % 360 - 180;
+      for (const sn of [-180, -135, -90, -45, 0, 45, 90, 135, 180]) if (Math.abs(r - sn) < 4) r = sn;
+      patchEl(d.id!, { rot: Math.round(r) }, true);
+    }
+  };
+  const canvasUp = () => {
+    if (!dragRef.current) return; dragRef.current = null;
+    elGuideRef.current = {}; capEditRef.current.snapX = false; capEditRef.current.snapY = false; setCapCfg((c) => ({ ...c }));
+  };
+
+  // ---- elements (text / stickers / shapes) on the active scene
+  const setEls = (fn: (els: SceneElement[]) => SceneElement[], coalesce = false) =>
+    applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc) => (sc.id === active.id ? { ...sc, elements: fn(sc.elements ?? []) } : sc)) }), coalesce ? "coalesce" : "push");
+  const patchEl = (id: string, patch: Partial<SceneElement>, coalesce = false) => setEls((es) => es.map((x) => (x.id === id ? { ...x, ...patch } : x)), coalesce);
+  const addEl = (el: SceneElement) => { setEls((es) => [...es, el]); setSelection({ kind: "element", id: el.id }); };
+  const delEl = (id: string) => { setEls((es) => es.filter((x) => x.id !== id)); setSelection(null); };
+  const dupEl = (id: string) => { const src = (active.elements ?? []).find((x) => x.id === id); if (!src) return; const c = { ...src, id: Math.random().toString(36).slice(2, 9), x: src.x + 40, y: src.y + 40 }; setEls((es) => [...es, c]); setSelection({ kind: "element", id: c.id }); };
+  const layerEl = (id: string, dir: 1 | -1) => setEls((es) => { const i = es.findIndex((x) => x.id === id), j = i + dir; if (i < 0 || j < 0 || j >= es.length) return es; const n = [...es]; [n[i], n[j]] = [n[j], n[i]]; return n; });
+  const selectedElement = selection?.kind === "element" ? (active.elements ?? []).find((x) => x.id === selection.id) : undefined;
+  const ctxSelection: Selection = selection?.kind === "caption" ? { kind: "caption" } : selectedElement ? { kind: "element", el: selectedElement } : null;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.key === "Escape") { setSelection(null); return; }
+      if (!selectedElement) return;
+      const step = e.shiftKey ? 24 : 6;
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); delEl(selectedElement.id); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); dupEl(selectedElement.id); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); patchEl(selectedElement.id, { x: selectedElement.x - step }, true); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); patchEl(selectedElement.id, { x: selectedElement.x + step }, true); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); patchEl(selectedElement.id, { y: selectedElement.y - step }, true); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); patchEl(selectedElement.id, { y: selectedElement.y + step }, true); }
+    };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedElement, active.id]);
   const selectedCharacter = project.characters.find((c) => c.id === selectedCharacterId) ?? project.characters[0];
   const presetCategories = ["All","Students","Professions","Family","Creative","Fantasy","Animals"];
   const backgroundCategories = ["All", ...Array.from(new Set(BACKGROUND_PRESETS.map((item) => item.category)))];
@@ -279,7 +356,7 @@ export default function ShortsStudioPage() {
   const draw = useCallback((t: number, amp?: number) => {
     const c = canvasRef.current; const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
-    renderFrame(ctx, projectRef.current, t, { amp, captions: optsRef.current.captions, quality: optsRef.current.quality, caption: optsRef.current.caption, captionEdit: optsRef.current.captionEdit });
+    renderFrame(ctx, projectRef.current, t, { amp, captions: optsRef.current.captions, quality: optsRef.current.quality, caption: optsRef.current.caption, captionEdit: optsRef.current.captionEdit, selectedElementId: optsRef.current.selectedElementId, guides: optsRef.current.guides });
   }, []);
 
   useEffect(() => {
@@ -345,10 +422,10 @@ export default function ShortsStudioPage() {
   }, [draw]);
 
   useEffect(() => {
-    projectRef.current = project; optsRef.current = { captions, quality, caption: capCfg, captionEdit: editingCaption ? guideRef.current : null }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
+    projectRef.current = project; capEditRef.current.show = selection?.kind === "caption"; optsRef.current = { captions, quality, caption: capCfg, captionEdit: exporting ? null : capEditRef.current, selectedElementId: !exporting && selection?.kind === "element" ? selection.id : null, guides: exporting ? null : elGuideRef.current }; voiceRef.current = voicePreview; voicePrefsRef.current = { selectedVoice, voiceRate, voicePitch };
     if (loaded) { try { localStorage.setItem(KEY, JSON.stringify(project)); } catch { /* storage full */ } }
     if (!playingRef.current) draw(tRef.current);
-  }, [project, captions, quality, capCfg, editingCaption, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
+  }, [project, captions, quality, capCfg, selection, exporting, voicePreview, selectedVoice, voiceRate, voicePitch, loaded, draw]);
 
   useEffect(() => {
     if (!loaded || !projectId) return;
@@ -433,6 +510,7 @@ export default function ShortsStudioPage() {
   };
 
   const startPlayback = async (from: number, record: boolean) => {
+    if (record) optsRef.current = { ...optsRef.current, captionEdit: null, selectedElementId: null, guides: null };
     stopPlayback();
     const proj = projectRef.current; const end = totalDuration(proj);
     await preloadPhotoBackgrounds(proj);
@@ -550,6 +628,7 @@ export default function ShortsStudioPage() {
   const patchLook = (c: Character, patch: Partial<Character["look"]>) => patchChar(c.id, { look: { ...c.look, ...patch } });
 
   const selectScene = (s: Scene) => {
+    setSelection(null);
     if (playingRef.current) stopPlayback();
     setActiveId(s.id);
     let acc = 0; for (const x of projectRef.current.scenes) { if (x.id === s.id) break; acc += x.duration; }
@@ -729,14 +808,25 @@ export default function ShortsStudioPage() {
     setStatus("Saare scenes ki voice ready hai. Ab Export WebM dabao.");
   };
 
-  const makeScript = async () => {
+  const blankProject = () => {
+    const sc = toScenes([{ title: "Scene 1", text: "Yahan apna dialogue likho.", mood: "calm", bg: "studio", fx: "none", camera: "static", speaker: project.characters[0]?.name }], project.characters, { autoBackground: false });
+    if (sc.length) { applyScenes(sc); setTab("story"); setStatus("Blank video ready. Script tab me dialogue likho, ya Text tool se kuch bhi jodo."); }
+  };
+  const autoAllBg = () => {
+    const used = new Set<string>(); let prev: string | undefined;
+    applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc, i) => { const c = pickPhotoBackground({ title: sc.title, text: sc.text, mood: sc.mood, topic, style, index: i, used, prevSlug: prev }); prev = c.slug; return { ...sc, backgroundPresetId: c.id }; }) }));
+    setStatus("Har scene ke liye background apne aap lag gaya.");
+  };
+  const applyAllBg = () => { const id = active.backgroundPresetId; applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc) => ({ ...sc, backgroundPresetId: id })) })); setStatus("Ye background sab scenes me lag gaya."); };
+  const makeScript = async (styleOverride?: ScriptStyle) => {
+    const st = styleOverride ?? style; if (styleOverride) setStyle(styleOverride);
     if (!topic.trim()) { setStatus("Pehle topic likho."); return; }
     setAiBusy(true); let scenes: Scene[] | null = null;
     try {
-      const res = await fetch("/api/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, style, names: project.characters.map((c) => c.name), count: 5 }) });
-      if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const s = toScenes(d.scenes, project.characters, { topic, style, autoBackground: autoBg }); if (s.length) { scenes = s; setStatus("AI script ready! Ab edit karo ya play dabao."); } }
+      const res = await fetch("/api/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, style: st, names: project.characters.map((c) => c.name), count: 5 }) });
+      if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const s = toScenes(d.scenes, project.characters, { topic, style: st, autoBackground: autoBg }); if (s.length) { scenes = s; setStatus("AI script ready! Ab edit karo ya play dabao."); } }
     } catch { /* fall back below */ }
-    if (!scenes) { scenes = buildLocalScript(topic, style, project.characters, autoBg); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
+    if (!scenes) { scenes = buildLocalScript(topic, st, project.characters, autoBg); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
     applyScenes(scenes); setAiBusy(false);
   };
 
@@ -866,63 +956,43 @@ export default function ShortsStudioPage() {
 
   return (
     <main className="site-bg min-h-screen text-white">
-      <nav className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-3 px-4 py-4 md:py-5">
-        <div className="order-1"><Link href="/" className="flex items-center gap-3 whitespace-nowrap font-bold"><span className="gradient-button grid h-9 w-9 place-items-center rounded-xl">R</span>ReelMind <span className="gradient-text">AI</span></Link></div>
+      <nav className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-x-3 gap-y-3 px-3 py-3 md:flex-nowrap md:py-4">
+        <div className="order-1 flex items-center gap-3"><Link href="/" className="flex items-center gap-3 whitespace-nowrap font-bold"><span className="gradient-button grid h-9 w-9 place-items-center rounded-xl">R</span>ReelMind <span className="gradient-text">AI</span></Link><input aria-label="Project name" value={projectName} onChange={(e) => setProjectName(e.target.value)} className="hidden w-36 rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm font-semibold text-zinc-200 outline-none transition hover:border-white/15 focus:border-fuchsia-300 focus:bg-black/30 xl:block" /></div>
         <div className="order-3 w-full md:order-2 md:w-auto"><StudioSwitcher active="shorts" /></div>
-        <div className="order-2 flex items-center gap-2 md:order-3"><button onClick={() => void startNewProject()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold">New</button><button onClick={() => void saveNamedProject()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold"><span className="hidden sm:inline">Save project</span><span className="sm:hidden">Save</span></button><button onClick={() => void exportProjectBackup()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold">Backup</button><label className="btn-ghost cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold">Import<input type="file" accept="application/json,.json" className="hidden" onChange={e=>{void importProjectBackup(e.target.files?.[0]);e.target.value="";}}/></label></div>
+        <button type="button" onClick={() => setTab("export")} className="order-2 gradient-button md:order-4 rounded-xl px-4 py-2 text-xs font-bold">⬇ Export</button>
+        <div className="order-4 flex w-full items-center gap-2 overflow-x-auto md:order-3 md:w-auto md:overflow-visible"><button type="button" onClick={undo} disabled={histRef.current.undo.length === 0} title="Undo" className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-40">↶</button><button type="button" onClick={redo} disabled={histRef.current.redo.length === 0} title="Redo" className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-40">↷</button><button onClick={() => void startNewProject()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold">New</button><button onClick={() => void saveNamedProject()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold">Save</button><button onClick={() => void exportProjectBackup()} className="btn-ghost rounded-xl px-3 py-2 text-xs font-semibold">Backup</button><label className="btn-ghost cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold">Import<input type="file" accept="application/json,.json" className="hidden" onChange={e=>{void importProjectBackup(e.target.files?.[0]);e.target.value="";}}/></label></div>
       </nav>
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 pb-20 lg:grid lg:grid-cols-[380px_minmax(0,1fr)]">
-        <section className={`glass h-fit min-w-0 rounded-3xl p-2.5 sm:p-4 lg:sticky lg:top-4 ${pinPreview ? "sticky top-1 z-30" : ""}`}>
+      <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-3 pb-28 lg:grid lg:grid-cols-[84px_minmax(320px,400px)_minmax(0,1fr)] lg:items-start lg:gap-4 lg:pb-8">
+        <section className={`glass h-fit min-w-0 rounded-3xl p-2.5 sm:p-4 lg:col-start-3 lg:row-start-1 lg:static ${pinPreview ? "sticky top-1 z-30" : ""}`}>
           <div className="mb-3 hidden items-center justify-between text-xs text-zinc-400 lg:flex"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span className="flex items-center gap-2">9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)} <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
-          <div className="relative mx-auto w-fit max-w-[340px] lg:w-full"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="mx-auto aspect-[9/16] h-[27vh] w-auto rounded-2xl border border-white/10 bg-black shadow-2xl lg:h-auto lg:max-h-[68vh] lg:w-full" style={editingCaption ? { touchAction: "none", cursor: "grab" } : undefined} onPointerDown={capDown} onPointerMove={capMove} onPointerUp={capUp} onPointerCancel={capUp} />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div>
+          <div className="mb-2 lg:min-h-[44px]"><ContextBar selection={ctxSelection} capCfg={capCfg} setCapCfg={setCapCfg} onPatch={(pt) => selectedElement && patchEl(selectedElement.id, pt)} onDup={() => selectedElement && dupEl(selectedElement.id)} onDel={() => selectedElement && delEl(selectedElement.id)} onLayer={(d) => selectedElement && layerEl(selectedElement.id, d)} onMore={(t) => setTab(t)} onDeselect={() => setSelection(null)} /></div>
+          <div className="workspace rounded-2xl lg:py-3"><div className="relative mx-auto w-fit"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="mx-auto aspect-[9/16] h-[27vh] w-auto rounded-2xl border border-white/10 bg-black shadow-2xl lg:h-[calc(100dvh-440px)] lg:min-h-[300px]" style={{ touchAction: "none", cursor: selection ? "grab" : "default" }} onPointerDown={canvasDown} onPointerMove={canvasMove} onPointerUp={canvasUp} onPointerCancel={canvasUp} />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div></div>
           <input type="range" min={0} max={total} step={0.05} value={Math.min(uiT, total)} aria-label="Timeline" className="mt-3 w-full accent-fuchsia-500 lg:mt-4"
             onChange={(e) => seek(Number(e.target.value))} />
           <div className="mt-1 flex items-center justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><button type="button" onClick={() => setPinPreview((v) => !v)} className="rounded-full border border-white/15 px-2.5 py-0.5 text-[10px] lg:hidden">{pinPreview ? "📌 Pinned" : "📍 Pin preview"}</button><span>{fmt(total)}</span></div>
           <div className="mt-1.5 grid grid-cols-2 gap-2 lg:mt-3">
             <button disabled={exporting} onClick={() => (playing ? stopPlayback() : startPlayback(tRef.current >= total - 0.05 ? 0 : tRef.current, false))} className="gradient-button rounded-xl py-2 text-sm font-bold disabled:opacity-50 lg:py-3">{playing && !exporting ? "⏸ Pause" : "▶ Play"}</button>
-            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length&&!window.confirm(`${missing.length} scene(s) mein voiceover nahi hai. Bina voice ke (sirf BGM/SFX ke saath) export karna hai? Cancel dabake Audio tab mein voice add kar sakte ho.`)){setStatus("Audio tab mein record, attach ya AI voice se voice add karo.");setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-2 lg:py-3 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
+            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length&&!window.confirm(`${missing.length} scene(s) mein voiceover nahi hai. Bina voice ke (sirf BGM/SFX ke saath) export karna hai? Cancel dabake Audio tab mein voice add kar sakte ho.`)){setStatus("Audio tab mein record, attach ya AI voice se voice add karo.");setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-2 lg:py-2.5 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
           </div>
           <p className="mt-1.5 line-clamp-1 text-[11px] leading-4 text-zinc-400 lg:mt-3 lg:line-clamp-none lg:text-xs lg:leading-5">{status}</p>
         </section>
 
-        <section className="glass min-w-0 rounded-3xl p-4 md:p-6">
-          <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {(["story", "characters", "audio", "lyrics", "subtitles", "export"] as Tab[]).map((t) => <button key={t} onClick={() => setTab(t)} className={`flex items-center justify-center gap-1.5 rounded-2xl px-2 py-2.5 text-xs font-bold capitalize sm:text-sm ${tab === t ? "gradient-button" : "border border-white/15 text-zinc-300 hover:bg-white/5"}`}><span aria-hidden>{({ story: "📖", characters: "🧑‍🎨", audio: "🎙", lyrics: "🎵", subtitles: "💬", export: "📤" } as Record<string, string>)[t]}</span>{t}</button>)}
-          </div>
+        <div className="min-w-0 lg:col-start-3 lg:row-start-2">
+          <PagesStrip project={project} activeId={active.id} caption={capCfg} onSelect={selectScene} onAdd={addScene} onDup={dupScene} onDel={delScene} onReorder={reorderScene} />
+        </div>
+        <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1"><ToolRail tab={tab} setTab={setTab} /></div>
+        <section className="glass min-w-0 rounded-3xl p-4 md:p-5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto">
 
-          {tab === "story" && (
+          {tab === "templates" && (
+            <TemplatesPanel topic={topic} setTopic={setTopic} busy={aiBusy} onHistory={loadHistory} onBlank={blankProject}
+              onStyle={(st) => { if (!topic.trim()) { setStatus("Pehle topic likho (upar wale box me)."); return; } void makeScript(st); }} />
+          )}
+          {tab === "backgrounds" && (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-white/10 bg-white/[.03] p-4">
-                <p className="label">AI SCRIPT GENERATOR</p>
-                <div className="grid gap-3 md:grid-cols-[1fr_160px_auto]">
-                  <input className="field" placeholder="Topic: jaise exam ka pressure, dosti, paisa..." value={topic} onChange={(e) => setTopic(e.target.value)} />
-                  <select className="field" value={style} onChange={(e) => setStyle(e.target.value as ScriptStyle)}>{(["emotional", "funny", "motivation", "story", "history"] as ScriptStyle[]).map((s) => <option key={s}>{s}</option>)}</select>
-                  <button onClick={makeScript} disabled={aiBusy} className="gradient-button rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">{aiBusy ? "Soch raha…" : "✨ Script banao"}</button>
-                </div>
-                <label className="mt-3 flex items-center gap-2 text-xs text-zinc-300"><input type="checkbox" checked={autoBg} onChange={(e) => setAutoBg(e.target.checked)} /> Auto background: har scene ke hisab se photo background apne aap lage</label>
-                <div className="mt-3">
-                  <p className="mb-2 text-[11px] font-bold tracking-wide text-amber-200">📜 READY HISTORY SCENES (Hindi, exam prep)</p>
-                  <div className="flex flex-wrap gap-2">
-                    {HISTORY_TOPICS.map((t) => <button key={t.id} type="button" onClick={() => loadHistory(t.id)} className="rounded-full border border-amber-300/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/20">{t.title}</button>)}
-                  </div>
-                </div>
-              </div>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {project.scenes.map((s, i) => <button key={s.id} onClick={() => selectScene(s)} className={`shrink-0 rounded-xl border px-4 py-2 text-xs font-semibold ${s.id === active.id ? "border-fuchsia-400 bg-fuchsia-500/15" : "border-white/10 text-zinc-300"}`}>{i + 1}. {s.title}<span className="ml-2 text-zinc-500">{s.duration}s</span></button>)}
-                <button onClick={addScene} className="shrink-0 rounded-xl border border-dashed border-white/25 px-4 py-2 text-xs font-bold text-fuchsia-300">+ Scene</button>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="block"><span className="label">SCENE TITLE</span><input className="field" value={active.title} onChange={(e) => patchScene(active.id, { title: e.target.value.slice(0, 24) })} /></label>
-                <label className="block"><span className="label">DURATION (sec){audioNames[active.id] ? " · audio se set" : ""}</span><input type="number" min={2} max={20} step={0.5} className="field" value={active.duration} onChange={(e) => patchScene(active.id, { duration: Math.min(20, Math.max(2, Number(e.target.value) || 2)) })} /></label>
-                <label className="block"><span className="label">SPEAKER</span><select className="field" value={active.speakerId} onChange={(e) => patchScene(active.id, { speakerId: e.target.value })}>{names.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}</select></label>
-                <label className="block"><span className="label">LISTENER</span><select className="field" value={active.listenerId} onChange={(e) => patchScene(active.id, { listenerId: e.target.value })}><option value="">— koi nahi —</option>{names.filter((id) => id !== active.speakerId).map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}</select></label>
-              </div>
-              <label className="block"><span className="label">DIALOGUE (Hinglish / हिंदी)</span><textarea rows={3} className="field" value={active.text} onChange={(e) => patchScene(active.id, { text: e.target.value })} /></label>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <Select label="MOOD" value={active.mood} options={MOODS} onChange={(v) => patchScene(active.id, { mood: v })} />
-                <Select label="BACKGROUND" value={active.bg} options={BGS} onChange={(v) => patchScene(active.id, { bg: v })} />
-                <Select label="EFFECT" value={active.fx} options={FXS} onChange={(v) => patchScene(active.id, { fx: v })} />
-                <Select label="CAMERA" value={active.camera} options={CAMERAS} onChange={(v) => patchScene(active.id, { camera: v })} />
+              <div><p className="text-sm font-bold">🖼 Backgrounds</p><p className="mt-1 text-xs text-zinc-400">Your pick applies to the selected scene (see the pages under the video).</p></div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={autoAllBg} className="gradient-button rounded-xl px-4 py-2.5 text-xs font-bold">✨ Auto-pick for every scene</button>
+                <button type="button" onClick={applyAllBg} className="btn-ghost rounded-xl px-4 py-2.5 text-xs font-semibold">Use this one for all scenes</button>
               </div>
               <div className="rounded-2xl border border-fuchsia-400/20 bg-fuchsia-500/[.04] p-3">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -934,11 +1004,11 @@ export default function ShortsStudioPage() {
                   <button type="button" onClick={()=>setBgMode("gradient")} className={`rounded-lg border px-3 py-2 text-[11px] font-bold ${bgMode==="gradient"?"border-fuchsia-300 bg-fuchsia-500/20":"border-white/15"}`}>Scene gradients ({BACKGROUND_PRESETS.length})</button>
                 </div>
                 {bgMode==="photo" ? (<>
-                  <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]">
+                  <div className="mb-3 grid grid-cols-1 gap-2">
                     <input className="field" value={backgroundSearch} onChange={e=>{setBackgroundSearch(e.target.value);setPhotoLimit(60);}} placeholder="Search photo backgrounds..." />
                     <select className="field" value={photoCategory} onChange={e=>{setPhotoCategory(e.target.value);setPhotoLimit(60);}}>{["All",...PHOTO_CATEGORIES].map(cat=><option key={cat} value={cat}>{cat}</option>)}</select>
                   </div>
-                  <div className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 lg:grid-cols-6">
+                  <div className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto pr-1">
                     {visiblePhotos.slice(0,photoLimit).map(item=><button key={item.id} type="button" title={item.name} onClick={()=>patchScene(active.id,{backgroundPresetId:item.id})} className={`overflow-hidden rounded-lg border transition ${active.backgroundPresetId===item.id?"border-fuchsia-300 ring-2 ring-fuchsia-500/40":"border-white/10 hover:border-white/40"}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={item.thumb} alt={item.name} loading="lazy" className="block aspect-[9/16] w-full object-cover" />
@@ -946,11 +1016,11 @@ export default function ShortsStudioPage() {
                     {photoLimit<visiblePhotos.length && <button type="button" onClick={()=>setPhotoLimit(n=>n+60)} className="col-span-full rounded-lg border border-white/15 px-3 py-2 text-[11px] font-semibold">Show more ({visiblePhotos.length-photoLimit} left)</button>}
                   </div>
                 </>) : (<>
-                <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]">
+                <div className="mb-3 grid grid-cols-1 gap-2">
                   <input className="field" value={backgroundSearch} onChange={e=>setBackgroundSearch(e.target.value)} placeholder="Search backgrounds..." />
                   <select className="field" value={backgroundCategory} onChange={e=>setBackgroundCategory(e.target.value)}>{backgroundCategories.map(cat=><option key={cat} value={cat}>{cat}</option>)}</select>
                 </div>
-                <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto pr-1">
                   {visibleBackgrounds.map(item=><button key={item.id} type="button" onClick={()=>patchScene(active.id,{backgroundPresetId:item.id})} className={`overflow-hidden rounded-xl border text-left transition ${active.backgroundPresetId===item.id?"border-fuchsia-300 ring-2 ring-fuchsia-500/30":"border-white/10 hover:border-white/30"}`}>
                     <span className="block h-12" style={{background:`linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]} 58%, ${item.colors[2]})`}} />
                     <span className="block truncate px-2 py-1.5 text-[10px] font-semibold">{item.name}</span>
@@ -959,6 +1029,42 @@ export default function ShortsStudioPage() {
                 </div>
                 </>)}
                 <button type="button" onClick={()=>patchScene(active.id,{backgroundPresetId:undefined})} className="mt-2 rounded-lg border border-white/15 px-3 py-2 text-[10px]">Use classic background instead</button>
+              </div>
+            </div>
+          )}
+          {tab === "elements" && (
+            <ElementsPanel els={active.elements ?? []} selectedId={selection?.kind === "element" ? selection.id : null} onAdd={addEl}
+              onSelect={(id) => setSelection(id ? { kind: "element", id } : null)} onPatch={(id, pt) => patchEl(id, pt)} onDelete={delEl} onDuplicate={dupEl} onLayer={layerEl} />
+          )}
+          {tab === "story" && (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-white/10 bg-white/[.03] p-4">
+                <p className="label">AI SCRIPT GENERATOR</p>
+                <div className="grid gap-3">
+                  <input className="field" placeholder="Topic: jaise exam ka pressure, dosti, paisa..." value={topic} onChange={(e) => setTopic(e.target.value)} />
+                  <select className="field" value={style} onChange={(e) => setStyle(e.target.value as ScriptStyle)}>{(["emotional", "funny", "motivation", "story", "history"] as ScriptStyle[]).map((s) => <option key={s}>{s}</option>)}</select>
+                  <button onClick={() => void makeScript()} disabled={aiBusy} className="gradient-button rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">{aiBusy ? "Soch raha…" : "✨ Script banao"}</button>
+                </div>
+                <label className="mt-3 flex items-center gap-2 text-xs text-zinc-300"><input type="checkbox" checked={autoBg} onChange={(e) => setAutoBg(e.target.checked)} /> Auto background: har scene ke hisab se photo background apne aap lage</label>
+                <div className="mt-3">
+                  <p className="mb-2 text-[11px] font-bold tracking-wide text-amber-200">📜 READY HISTORY SCENES (Hindi, exam prep)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {HISTORY_TOPICS.map((t) => <button key={t.id} type="button" onClick={() => loadHistory(t.id)} className="rounded-full border border-amber-300/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/20">{t.title}</button>)}
+                  </div>
+                </div>
+              </div>
+              <div className="grid gap-3">
+                <label className="block"><span className="label">SCENE TITLE</span><input className="field" value={active.title} onChange={(e) => patchScene(active.id, { title: e.target.value.slice(0, 24) })} /></label>
+                <label className="block"><span className="label">DURATION (sec){audioNames[active.id] ? " · audio se set" : ""}</span><input type="number" min={2} max={20} step={0.5} className="field" value={active.duration} onChange={(e) => patchScene(active.id, { duration: Math.min(20, Math.max(2, Number(e.target.value) || 2)) })} /></label>
+                <label className="block"><span className="label">SPEAKER</span><select className="field" value={active.speakerId} onChange={(e) => patchScene(active.id, { speakerId: e.target.value })}>{names.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}</select></label>
+                <label className="block"><span className="label">LISTENER</span><select className="field" value={active.listenerId} onChange={(e) => patchScene(active.id, { listenerId: e.target.value })}><option value="">— koi nahi —</option>{names.filter((id) => id !== active.speakerId).map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}</select></label>
+              </div>
+              <label className="block"><span className="label">DIALOGUE (Hinglish / हिंदी)</span><textarea rows={3} className="field" value={active.text} onChange={(e) => patchScene(active.id, { text: e.target.value })} /></label>
+              <div className="grid grid-cols-2 gap-3">
+                <Select label="MOOD" value={active.mood} options={MOODS} onChange={(v) => patchScene(active.id, { mood: v })} />
+                <Select label="BACKGROUND" value={active.bg} options={BGS} onChange={(v) => patchScene(active.id, { bg: v })} />
+                <Select label="EFFECT" value={active.fx} options={FXS} onChange={(v) => patchScene(active.id, { fx: v })} />
+                <Select label="CAMERA" value={active.camera} options={CAMERAS} onChange={(v) => patchScene(active.id, { camera: v })} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Select label="SEATING / FURNITURE" value={active.seat??"none"} options={["none","chair","bench","sofa"] as const} onChange={(v)=>patchScene(active.id,{seat:v})} />
@@ -977,7 +1083,7 @@ export default function ShortsStudioPage() {
           )}
 
           {tab === "characters" && selectedCharacter && (
-            <div className="grid gap-4 xl:grid-cols-[220px_minmax(280px,1fr)_270px]">
+            <div className="grid gap-4">
               <aside className="space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
                 <div><p className="text-[10px] font-bold tracking-widest text-zinc-400">SAVED CHARACTERS</p><p className="mt-1 text-sm font-bold">Your Cast ({project.characters.length}/24)</p></div>
                 <button onClick={() => addChar()} disabled={project.characters.length>=24} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold disabled:opacity-40">＋ Create New Character</button>

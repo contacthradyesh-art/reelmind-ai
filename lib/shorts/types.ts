@@ -18,6 +18,16 @@ export type Look = {
 export type CharacterKind = "student" | "teacher" | "doctor" | "police" | "farmer" | "grandfather" | "grandmother" | "business" | "artist" | "athlete" | "chef" | "astronaut" | "royal" | "hero" | "villain" | "robot" | "cat" | "dog" | "fairy" | "custom";
 export type Character = { id: string; name: string; look: Look; renderMode?: "cartoon" | "realistic"; artwork?: string; artworkExpressions?: Partial<Record<Mood, string>>; kind?: CharacterKind; voiceURI?: string; customVoiceName?: string; voiceRate?: number; voicePitch?: number; defaultPose?: "idle" | "explaining" | "shocked" | "thinking" | "hands-hips" | "expressive" | "walking" | "running" | "sitting" | "jumping" | "waving" | "dancing" };
 
+export type ElementKind = "text" | "emoji" | "shape";
+export type ShapeKind = "rect" | "pill" | "circle" | "heart" | "star";
+export type ElementAnim = "none" | "pop" | "float" | "pulse" | "fade" | "wiggle";
+/** A free-floating text, sticker or shape the user places anywhere on a scene (like Canva elements). */
+export type SceneElement = {
+  id: string; kind: ElementKind; text?: string; shape?: ShapeKind;
+  x: number; y: number; size: number; rot: number; color: string;
+  font?: string; bg?: string; stroke?: string; opacity?: number; anim?: ElementAnim; hidden?: boolean;
+};
+
 export type Scene = {
   id: string;
   title: string;
@@ -31,6 +41,7 @@ export type Scene = {
   camera: Camera;
   backgroundPresetId?: string;
   seat?: "none" | "chair" | "bench" | "sofa";
+  elements?: SceneElement[];
 };
 
 export type LyricLine = { id: string; start: number; end: number; text: string };

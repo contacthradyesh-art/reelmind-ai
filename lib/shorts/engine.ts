@@ -1,6 +1,7 @@
 import type { Bg, Character, Fx, Mood, Project } from "./types";
 import { BACKGROUND_PRESETS } from "./backgrounds";
 import { lyricAt } from "./lyrics";
+import { drawElements, type ElementGuides } from "./elements";
 import { isPhotoBackground, photoBackgroundSrc } from "./photo-backgrounds";
 import { DEFAULT_CAPTION, drawCaption, type CaptionConfig, type CaptionEdit } from "./captions";
 
@@ -612,7 +613,7 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
 }
 
 /* ---------- frame ---------- */
-export type FrameOpts = { amp?: number; captions: boolean; quality: number; caption?: CaptionConfig; captionEdit?: CaptionEdit | null };
+export type FrameOpts = { amp?: number; captions: boolean; quality: number; caption?: CaptionConfig; captionEdit?: CaptionEdit | null; selectedElementId?: string | null; guides?: ElementGuides };
 
 export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOpts) {
   const info = sceneAt(project, t);
@@ -651,6 +652,7 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   ctx.fillStyle = "rgba(8,6,16,.97)"; ctx.fillRect(0, BASE_Y, VW, VH - BASE_Y);
   const edge = ctx.createLinearGradient(0, BASE_Y - 60, 0, BASE_Y); edge.addColorStop(0, "rgba(8,6,16,0)"); edge.addColorStop(1, "rgba(8,6,16,.97)");
   ctx.fillStyle = edge; ctx.fillRect(0, BASE_Y - 60, VW, 60);
+  drawElements(ctx, scene.elements, local, opts.selectedElementId, opts.guides);
   if (opts.captions) {
     const accent = speaker?.look.accent ?? "#a855f7";
     if (project.lyrics?.length) {
