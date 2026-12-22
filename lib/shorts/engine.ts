@@ -2,6 +2,7 @@ import type { Bg, Character, Fx, Mood, Project } from "./types";
 import { BACKGROUND_PRESETS } from "./backgrounds";
 import { lyricAt } from "./lyrics";
 import { drawElements, type ElementGuides } from "./elements";
+import { drawCharacter3D, type Pose3D } from "./char3d";
 import { isPhotoBackground, photoBackgroundSrc } from "./photo-backgrounds";
 import { DEFAULT_CAPTION, drawCaption, type CaptionConfig, type CaptionEdit } from "./captions";
 
@@ -640,11 +641,22 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   const pseudo = talking ? clamp((0.5 + 0.5 * Math.sin(t * 13)) * (0.55 + 0.45 * Math.sin(t * 4.7 + 1)) * 1.1) : 0;
   const mouth = opts.amp !== undefined ? clamp(opts.amp * 3.2) : pseudo;
 
+  // Real 3D cast: full-body toon-shaded models placed on the "floor" above the caption panel.
+  const cast3D = (ch: Character, role: "speaker" | "listener", m: Mood, mo: number, isTalking: boolean): boolean => {
+    if (ch.renderMode !== "3d") return false;
+    const shot = scene.shot3d ?? "medium", k = shot === "close" ? 1.4 : shot === "wide" ? 0.68 : 1;
+    const pose = ((role === "speaker" ? scene.pose3d : scene.listenerPose3d) ?? ch.defaultPose ?? "idle") as Pose3D;
+    const pair = !!listener && !!speaker, yaw = (pair ? (role === "speaker" ? 22 : -22) : 0) + (scene.angle3d ?? 0);
+    const x = pair ? (role === "speaker" ? VW * 0.33 : VW * 0.72) : VW / 2;
+    const feet = BASE_Y - 40 + (shot === "close" ? 330 : 0) + (1 - (0.65 + 0.35 * entry)) * 260; // gentle rise-in, never fully hidden when paused
+    return drawCharacter3D(ctx, ch, { t: role === "listener" ? t + 1.3 : t, pose, mood: m, talking: isTalking, mouth: mo, look: pair ? (role === "speaker" ? 0.7 : -0.7) : 0, yaw }, x, feet, (role === "speaker" ? 1.22 : 1.04) * k);
+  };
   if (listener) {
-    drawCharacter(ctx, listener, VW * 0.79, 1290 + (1 - entry) * 220, 0.72, t + 1.3, 0, scene.mood === "angry" ? "calm" : scene.mood === "sad" ? "sad" : "calm", -1, false);
+    const lm: Mood = scene.mood === "sad" ? "sad" : "calm";
+    if (!cast3D(listener, "listener", lm, 0, false)) drawCharacter(ctx, listener, VW * 0.79, 1290 + (1 - entry) * 220, 0.72, t + 1.3, 0, scene.mood === "angry" ? "calm" : scene.mood === "sad" ? "sad" : "calm", -1, false);
   }
   if (speaker) {
-    drawCharacter(ctx, speaker, listener ? VW * 0.36 : VW / 2, 1225 + (1 - entry) * 420, 1.0, t, mouth, scene.mood, 1, talking);
+    if (!cast3D(speaker, "speaker", scene.mood, mouth, talking)) drawCharacter(ctx, speaker, listener ? VW * 0.36 : VW / 2, 1225 + (1 - entry) * 420, 1.0, t, mouth, scene.mood, 1, talking);
   }
   ctx.restore();
 

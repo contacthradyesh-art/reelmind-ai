@@ -16,7 +16,7 @@ export type Look = {
 };
 
 export type CharacterKind = "student" | "teacher" | "doctor" | "police" | "farmer" | "grandfather" | "grandmother" | "business" | "artist" | "athlete" | "chef" | "astronaut" | "royal" | "hero" | "villain" | "robot" | "cat" | "dog" | "fairy" | "custom";
-export type Character = { id: string; name: string; look: Look; renderMode?: "cartoon" | "realistic"; artwork?: string; artworkExpressions?: Partial<Record<Mood, string>>; kind?: CharacterKind; voiceURI?: string; customVoiceName?: string; voiceRate?: number; voicePitch?: number; defaultPose?: "idle" | "explaining" | "shocked" | "thinking" | "hands-hips" | "expressive" | "walking" | "running" | "sitting" | "jumping" | "waving" | "dancing" };
+export type Character = { id: string; name: string; look: Look; renderMode?: "cartoon" | "realistic" | "3d"; model3d?: { height?: number; head?: number; build?: number; eye?: string; shoe?: string; pants?: string }; artwork?: string; artworkExpressions?: Partial<Record<Mood, string>>; kind?: CharacterKind; voiceURI?: string; customVoiceName?: string; voiceRate?: number; voicePitch?: number; defaultPose?: "idle" | "explaining" | "shocked" | "thinking" | "hands-hips" | "expressive" | "walking" | "running" | "sitting" | "jumping" | "waving" | "dancing" };
 
 export type ElementKind = "text" | "emoji" | "shape";
 export type ShapeKind = "rect" | "pill" | "circle" | "heart" | "star";
@@ -42,6 +42,8 @@ export type Scene = {
   backgroundPresetId?: string;
   seat?: "none" | "chair" | "bench" | "sofa";
   elements?: SceneElement[];
+  /** 3D character direction for this scene (used when a character is in Real 3D mode). */
+  pose3d?: string; listenerPose3d?: string; angle3d?: number; shot3d?: "wide" | "medium" | "close";
 };
 
 export type LyricLine = { id: string; start: number; end: number; text: string };
