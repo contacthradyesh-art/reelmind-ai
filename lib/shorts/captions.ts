@@ -1,6 +1,6 @@
 // Caption engine: 13 reel-style caption looks, drawn straight onto the 1080x1920 canvas (preview + export).
 type Ctx = CanvasRenderingContext2D;
-const VW = 1080, VH = 1920;
+import { DIMS } from "./canvas";
 
 export type CaptionStyle = "karaoke" | "bold" | "minimal" | "hormozi" | "pop" | "box" | "typewriter" | "neon" | "gradient" | "comic" | "bar" | "reveal" | "cinematic";
 export type CaptionPos = "panel" | "lower" | "middle" | "top";
@@ -94,10 +94,10 @@ const BASE: Record<CaptionStyle, number> = { karaoke: 68, bold: 76, minimal: 52,
 const ACCENT_LINE = new Set<CaptionStyle>(["karaoke", "bold", "minimal", "bar", "typewriter", "box", "reveal", "gradient", "cinematic"]);
 
 function region(pos: CaptionPos, panelTop: number) {
-  if (pos === "lower") return { cy: 1470, maxH: 300, maxW: VW - 140 };
-  if (pos === "middle") return { cy: 930, maxH: 420, maxW: VW - 140 };
-  if (pos === "top") return { cy: 340, maxH: 360, maxW: VW - 140 };
-  return { cy: panelTop + (VH - panelTop) / 2 + 8, maxH: VH - panelTop - 70, maxW: VW - 150 };
+  if (pos === "lower") return { cy: DIMS.h * 0.766, maxH: Math.min(300, DIMS.h * 0.3), maxW: DIMS.w - 140 };
+  if (pos === "middle") return { cy: DIMS.h * 0.484, maxH: Math.min(420, DIMS.h * 0.4), maxW: DIMS.w - 140 };
+  if (pos === "top") return { cy: DIMS.h * 0.177, maxH: Math.min(360, DIMS.h * 0.3), maxW: DIMS.w - 140 };
+  return { cy: panelTop + (DIMS.h - panelTop) / 2 + 8, maxH: DIMS.h - panelTop - 70, maxW: DIMS.w - 150 };
 }
 
 type Tok = { w: string; i: number; width: number };
@@ -166,7 +166,7 @@ export function drawCaption(ctx: Ctx, rawText: string, progress: number, speaker
   let y = cyy - L.block / 2 + L.lh / 2;
   const sz = L.size;
   const widest = Math.max(...L.lines.map((ln) => ln.reduce((a, b) => a + b.width, 0) + L.space * (ln.length - 1)));
-  const box = { x: (VW - widest) / 2 + ox, y: cyy - L.block / 2, w: widest, h: L.block };
+  const box = { x: (DIMS.w - widest) / 2 + ox, y: cyy - L.block / 2, w: widest, h: L.block };
 
   const stroke = (t: string, x: number, yy: number, lw: number, col = "#0c0912") => { const w = lw * ss; if (w < 0.5) return; ctx.lineWidth = w; ctx.strokeStyle = sCol(col); ctx.strokeText(t, x, yy); };
   const scaled = (cx: number, cy: number, s: number, fn: () => void) => { ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy); fn(); ctx.restore(); };
@@ -184,7 +184,7 @@ export function drawCaption(ctx: Ctx, rawText: string, progress: number, speaker
   }
   if (style === "cinematic") {
     ctx.globalAlpha = clamp(q * 10); ctx.fillStyle = hi;
-    ctx.fillRect(VW / 2 + ox - 70, cyy - L.block / 2 - 26, 140, 4); ctx.fillRect(VW / 2 + ox - 70, cyy + L.block / 2 + 22, 140, 4);
+    ctx.fillRect(DIMS.w / 2 + ox - 70, cyy - L.block / 2 - 26, 140, 4); ctx.fillRect(DIMS.w / 2 + ox - 70, cyy + L.block / 2 + 22, 140, 4);
     ctx.globalAlpha = 1;
   }
 
@@ -193,7 +193,7 @@ export function drawCaption(ctx: Ctx, rawText: string, progress: number, speaker
 
   for (const line of L.lines) {
     const total = line.reduce((a, b) => a + b.width, 0) + L.space * (line.length - 1);
-    let x = (VW - total) / 2 + ox;
+    let x = (DIMS.w - total) / 2 + ox;
     for (const t of line) {
       const isA = t.i === active, past = t.i < active, cx = x + t.width / 2;
       const fade = style === "cinematic" ? clamp(q * 10) : 1;
@@ -255,7 +255,7 @@ export function drawCaption(ctx: Ctx, rawText: string, progress: number, speaker
     y += L.lh;
   }
   ctx.restore();
-  if (cfg.pos === "panel" && ACCENT_LINE.has(style)) { ctx.fillStyle = speakerAccent; ctx.fillRect(75, panelTop + 18, VW - 150, 6); }
+  if (cfg.pos === "panel" && ACCENT_LINE.has(style)) { ctx.fillStyle = speakerAccent; ctx.fillRect(75, panelTop + 18, DIMS.w - 150, 6); }
   if (edit) {
     captionBox.x = box.x - 40; captionBox.y = box.y - 26; captionBox.w = box.w + 80; captionBox.h = box.h + 52; captionBox.cy = R.cy;
   }
@@ -265,8 +265,8 @@ export function drawCaption(ctx: Ctx, rawText: string, progress: number, speaker
     const px = box.x - 40, py = box.y - 26, pw = box.w + 80, ph = box.h + 52; ctx.strokeRect(px, py, pw, ph); ctx.setLineDash([]);
     ctx.fillStyle = "#ffffff"; for (const [hx, hy] of [[px, py], [px + pw, py], [px, py + ph], [px + pw, py + ph]]) { ctx.beginPath(); ctx.arc(hx, hy, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     ctx.strokeStyle = "rgba(232,121,249,.9)"; ctx.lineWidth = 3;
-    if (edit.snapX) { ctx.beginPath(); ctx.moveTo(VW / 2, 0); ctx.lineTo(VW / 2, VH); ctx.stroke(); }
-    if (edit.snapY) { ctx.beginPath(); ctx.moveTo(0, R.cy); ctx.lineTo(VW, R.cy); ctx.stroke(); }
+    if (edit.snapX) { ctx.beginPath(); ctx.moveTo(DIMS.w / 2, 0); ctx.lineTo(DIMS.w / 2, DIMS.h); ctx.stroke(); }
+    if (edit.snapY) { ctx.beginPath(); ctx.moveTo(0, R.cy); ctx.lineTo(DIMS.w, R.cy); ctx.stroke(); }
     ctx.restore();
   }
 }

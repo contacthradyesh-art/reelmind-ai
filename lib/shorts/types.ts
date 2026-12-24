@@ -47,7 +47,7 @@ export type Scene = {
 };
 
 export type LyricLine = { id: string; start: number; end: number; text: string };
-export type Project = { characters: Character[]; scenes: Scene[]; lyrics?: LyricLine[]; songStart?: number; songLen?: number };
+export type Project = { aspect?: "9:16" | "16:9"; characters: Character[]; scenes: Scene[]; lyrics?: LyricLine[]; songStart?: number; songLen?: number };
 
 export const MOODS: Mood[] = ["calm", "happy", "sad", "angry", "surprised"];
 export const BGS: Bg[] = ["night", "sunset", "classroom", "forest", "studio", "city"];

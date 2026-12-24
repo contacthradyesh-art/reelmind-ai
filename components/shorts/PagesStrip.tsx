@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { CaptionConfig } from "../../lib/shorts/captions";
+import { DIMS } from "../../lib/shorts/canvas";
 import { renderFrame } from "../../lib/shorts/engine";
 import type { Project, Scene } from "../../lib/shorts/types";
 
@@ -26,7 +27,7 @@ export default function PagesStrip({ project, activeId, caption, onSelect, onAdd
       let start = 0;
       for (const sc of project.scenes) {
         const cv = canvases.current.get(sc.id);
-        const sig = JSON.stringify([sc, project.characters.filter((c) => c.id === sc.speakerId || c.id === sc.listenerId), caption, project.lyrics?.length ?? 0]);
+        const sig = JSON.stringify([project.aspect, sc, project.characters.filter((c) => c.id === sc.speakerId || c.id === sc.listenerId), caption, project.lyrics?.length ?? 0]);
         if (cv && sigs.current.get(sc.id) !== sig) {
           const ctx = cv.getContext("2d");
           if (ctx) { try { renderFrame(ctx, project, start + Math.min(0.9, sc.duration * 0.4), { captions: true, quality: Q, caption }); sigs.current.set(sc.id, sig); } catch { /* keep old thumbnail */ } }
@@ -49,7 +50,7 @@ export default function PagesStrip({ project, activeId, caption, onSelect, onAdd
             onDrop={() => { if (dragFrom.current !== null && dragFrom.current !== i) onReorder(dragFrom.current, i); dragFrom.current = null; setOver(null); }}
             className={`group relative shrink-0 cursor-pointer rounded-xl p-0.5 transition ${on ? "bg-gradient-to-br from-violet-500 to-fuchsia-500 shadow-[0_6px_20px_rgba(168,85,247,.45)]" : "bg-white/10 hover:bg-white/25"} ${over === i ? "scale-105 ring-2 ring-fuchsia-300" : ""}`}>
             <button type="button" onClick={() => onSelect(s)} className="block overflow-hidden rounded-[10px] bg-black" aria-label={`Scene ${i + 1}: ${s.title}`}>
-              <canvas ref={(el) => { if (el) canvases.current.set(s.id, el); else canvases.current.delete(s.id); }} width={Math.round(1080 * Q)} height={Math.round(1920 * Q)} className="block h-[104px] w-[58px]" />
+              <canvas ref={(el) => { if (el) canvases.current.set(s.id, el); else canvases.current.delete(s.id); }} width={Math.round(DIMS.w * Q)} height={Math.round(DIMS.h * Q)} className="block" style={{ height: 104, width: Math.round((104 * DIMS.w) / DIMS.h) }} />
             </button>
             <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 text-[9px] font-bold">{i + 1}</span>
             <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1.5 text-[9px] text-zinc-300">{s.duration}s</span>

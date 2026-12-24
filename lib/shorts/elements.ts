@@ -1,7 +1,7 @@
 import { CAPTION_FONTS } from "./captions";
 import type { ElementAnim, SceneElement, ShapeKind } from "./types";
 
-const VW = 1080, VH = 1920;
+import { DIMS } from "./canvas";
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const easeOutBack = (x: number) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
 type Ctx = CanvasRenderingContext2D;
@@ -20,9 +20,9 @@ export const EMOJI_GROUPS: { label: string; items: string[] }[] = [
 ];
 
 const rid = () => Math.random().toString(36).slice(2, 9);
-export const newText = (text: string, patch: Partial<SceneElement> = {}): SceneElement => ({ id: rid(), kind: "text", text, x: VW / 2, y: 560, size: 84, rot: 0, color: "#ffffff", font: "poppins", anim: "none", ...patch });
-export const newEmoji = (text: string): SceneElement => ({ id: rid(), kind: "emoji", text, x: VW / 2, y: 700, size: 190, rot: 0, color: "#ffffff", anim: "pop" });
-export const newShape = (shape: ShapeKind): SceneElement => ({ id: rid(), kind: "shape", shape, x: VW / 2, y: 700, size: 320, rot: 0, color: "#a855f7", anim: "none" });
+export const newText = (text: string, patch: Partial<SceneElement> = {}): SceneElement => ({ id: rid(), kind: "text", text, x: DIMS.w / 2, y: DIMS.h * 0.29, size: 84, rot: 0, color: "#ffffff", font: "poppins", anim: "none", ...patch });
+export const newEmoji = (text: string): SceneElement => ({ id: rid(), kind: "emoji", text, x: DIMS.w / 2, y: DIMS.h * 0.36, size: 190, rot: 0, color: "#ffffff", anim: "pop" });
+export const newShape = (shape: ShapeKind): SceneElement => ({ id: rid(), kind: "shape", shape, x: DIMS.w / 2, y: DIMS.h * 0.36, size: 320, rot: 0, color: "#a855f7", anim: "none" });
 export const elementLabel = (el: SceneElement) => (el.kind === "text" ? (el.text ?? "").split("\n")[0].slice(0, 22) || "Text" : el.kind === "emoji" ? el.text ?? "😀" : SHAPES.find((s) => s.id === el.shape)?.label ?? "Shape");
 
 const shapeRatio = (s?: ShapeKind) => (s === "rect" ? 0.66 : s === "pill" ? 0.38 : 1);
@@ -111,8 +111,8 @@ export function drawElements(ctx: Ctx, els: SceneElement[] | undefined, local: n
   }
   if (guides && (guides.snapX || guides.snapY)) {
     ctx.save(); ctx.strokeStyle = "rgba(232,121,249,.95)"; ctx.lineWidth = 3;
-    if (guides.snapX) { ctx.beginPath(); ctx.moveTo(VW / 2, 0); ctx.lineTo(VW / 2, VH); ctx.stroke(); }
-    if (guides.snapY) { ctx.beginPath(); ctx.moveTo(0, VH / 2); ctx.lineTo(VW, VH / 2); ctx.stroke(); }
+    if (guides.snapX) { ctx.beginPath(); ctx.moveTo(DIMS.w / 2, 0); ctx.lineTo(DIMS.w / 2, DIMS.h); ctx.stroke(); }
+    if (guides.snapY) { ctx.beginPath(); ctx.moveTo(0, DIMS.h / 2); ctx.lineTo(DIMS.w, DIMS.h / 2); ctx.stroke(); }
     ctx.restore();
   }
 }

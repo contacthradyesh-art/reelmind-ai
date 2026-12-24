@@ -10,7 +10,7 @@ const pick = <T extends string>(list: readonly T[], v: string | undefined, fallb
 
 export function toScenes(raw: RawScene[], characters: Character[], opts: SceneOptions = {}): Scene[] {
   const used = new Set<string>(); let prevSlug: string | undefined;
-  return raw.slice(0, 12).filter((r) => r.text && r.text.trim()).map((r, i) => {
+  return raw.slice(0, 40).filter((r) => r.text && r.text.trim()).map((r, i) => {
     const sp = characters.find((c) => c.name.toLowerCase() === (r.speaker ?? "").toLowerCase()) ?? characters[i % characters.length];
     const lis = characters.find((c) => c.id !== sp.id && characters.indexOf(c) === (characters.indexOf(sp) + 1) % characters.length);
     const text = r.text!.trim().slice(0, 220);

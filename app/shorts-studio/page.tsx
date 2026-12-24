@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import StudioSwitcher from "../../components/StudioSwitcher";
-import { drawCharacter, preloadPhotoBackgrounds, renderFrame, sceneAt, totalDuration, VH, VW } from "../../lib/shorts/engine";
+import { drawCharacter, preloadPhotoBackgrounds, renderFrame, sceneAt, setAspect, totalDuration, VH, VW } from "../../lib/shorts/engine";
+import { aspectDims, type Aspect } from "../../lib/shorts/canvas";
+import FormatToggle from "../../components/shorts/FormatToggle";
+import { FFmpeg } from "@ffmpeg/ffmpeg";
+import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import CaptionPicker from "../../components/shorts/CaptionPicker";
 import ContextBar, { type Selection } from "../../components/shorts/ContextBar";
 import Character3DStudio from "../../components/shorts/Character3DStudio";
 import ElementsPanel from "../../components/shorts/ElementsPanel";
 import { drawBust3D } from "../../lib/shorts/char3d";
 import PagesStrip from "../../components/shorts/PagesStrip";
-import TemplatesPanel from "../../components/shorts/TemplatesPanel";
+import TemplatesPanel, { type AutoOpts } from "../../components/shorts/TemplatesPanel";
 import ToolRail, { type Tool } from "../../components/shorts/ToolRail";
 import { pickPhotoBackground } from "../../lib/shorts/auto-background";
 import { hitElement, hitHandle } from "../../lib/shorts/elements";
@@ -228,6 +232,11 @@ export default function ShortsStudioPage() {
   const [backgroundCategory, setBackgroundCategory] = useState("All");
   const [autoBg, setAutoBg] = useState(true);
   const [pinPreview, setPinPreview] = useState(true);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoLog, setAutoLog] = useState<string[]>([]);
+  const [lastWebm, setLastWebm] = useState<Blob | null>(null);
+  const [convertPct, setConvertPct] = useState<number | null>(null);
+  const ffmpegRef = useRef<FFmpeg | null>(null);
   const [bgMode, setBgMode] = useState<"photo" | "gradient">("photo");
   const [photoCategory, setPhotoCategory] = useState("All");
   const [photoLimit, setPhotoLimit] = useState(60);
@@ -256,6 +265,15 @@ export default function ShortsStudioPage() {
 
   const total = totalDuration(project);
   const active = project.scenes.find((s) => s.id === activeId) ?? project.scenes[0];
+  setAspect(project.aspect);
+  const land = project.aspect === "16:9";
+  const changeAspect = (a: Aspect) => {
+    if ((project.aspect ?? "9:16") === a) return;
+    const o = aspectDims(project.aspect), n = aspectDims(a);
+    applyProject((pr) => ({ ...pr, aspect: a, scenes: pr.scenes.map((sc) => (sc.elements?.length ? { ...sc, elements: sc.elements.map((e) => ({ ...e, x: (e.x / o.w) * n.w, y: (e.y / o.h) * n.h })) } : sc)) }));
+    setCapCfg((c) => ({ ...c, offX: 0, offY: 0 }));
+    setStatus(a === "16:9" ? "16:9 YouTube format ready. Backgrounds aur characters apne aap fit ho gaye." : "9:16 Shorts format ready.");
+  };
   const capEditRef = useRef<CaptionEdit>({});
   const elGuideRef = useRef<{ snapX?: boolean; snapY?: boolean }>({});
   type Drag = { mode: "move" | "scale" | "rotate" | "caption"; id?: string; sx: number; sy: number; ox: number; oy: number; osize?: number; d0?: number };
@@ -544,14 +562,16 @@ export default function ShortsStudioPage() {
     if (record && canvasRef.current) {
       const stream = canvasRef.current.captureStream(30);
       kit.dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr));
-      const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
-      rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: optsRef.current.quality > 0.9 ? 10_000_000 : 6_000_000 });
+      const mime = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
+      const isMp4 = !!mime?.startsWith("video/mp4") && /avc1/.test(mime); const long = end > 150;
+      rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: long ? 4_000_000 : optsRef.current.quality > 0.9 ? 10_000_000 : 6_000_000 });
       rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
-        const url = URL.createObjectURL(new Blob(chunks, { type: "video/webm" }));
-        const a = document.createElement("a"); a.href = url; a.download = "reelmind-short.webm"; a.click();
+        const blob = new Blob(chunks, { type: isMp4 ? "video/mp4" : "video/webm" }); const url = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = url; a.download = `reelmind-${proj.aspect === "16:9" ? "youtube" : "short"}.${isMp4 ? "mp4" : "webm"}`; a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
-        setExporting(false); setStatus("Export ho gaya! WebM download ho rahi hai. CapCut/Instagram me MP4 ke liye convert kar sakte ho.");
+        setExporting(false); setLastWebm(isMp4 ? null : blob);
+        setStatus(isMp4 ? "Export ho gaya! MP4 download ho rahi hai." : "Export ho gaya! WebM download hui. Export tab me 'MP4 me convert' se MP4 bhi bana sakte ho.");
       };
       rec.start(250); recorderRef.current = rec; setExporting(true); setStatus("Export chal raha hai... tab band mat karna.");
     }
@@ -820,16 +840,75 @@ export default function ShortsStudioPage() {
     setStatus("Har scene ke liye background apne aap lag gaya.");
   };
   const applyAllBg = () => { const id = active.backgroundPresetId; applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc) => ({ ...sc, backgroundPresetId: id })) })); setStatus("Ye background sab scenes me lag gaya."); };
+  /** Writes the scenes with Gemini when a key is set, otherwise falls back to the built-in templates. */
+  const generateScenes = async (topicText: string, st: ScriptStyle, count: number): Promise<{ scenes: Scene[]; ai: boolean }> => {
+    try {
+      const res = await fetch("/api/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic: topicText, style: st, names: project.characters.map((c) => c.name), count }) });
+      if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const sc = toScenes(d.scenes, project.characters, { topic: topicText, style: st, autoBackground: autoBg }); if (sc.length) return { scenes: sc, ai: true }; }
+    } catch { /* fall back below */ }
+    return { scenes: buildLocalScript(topicText, st, project.characters, autoBg), ai: false };
+  };
+
   const makeScript = async (styleOverride?: ScriptStyle) => {
     const st = styleOverride ?? style; if (styleOverride) setStyle(styleOverride);
     if (!topic.trim()) { setStatus("Pehle topic likho."); return; }
-    setAiBusy(true); let scenes: Scene[] | null = null;
-    try {
-      const res = await fetch("/api/script", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, style: st, names: project.characters.map((c) => c.name), count: 5 }) });
-      if (res.ok) { const d = (await res.json()) as { scenes: RawScene[] }; const s = toScenes(d.scenes, project.characters, { topic, style: st, autoBackground: autoBg }); if (s.length) { scenes = s; setStatus("AI script ready! Ab edit karo ya play dabao."); } }
-    } catch { /* fall back below */ }
-    if (!scenes) { scenes = buildLocalScript(topic, st, project.characters, autoBg); setStatus("Template script ban gayi (Gemini key add karoge to AI script milegi)."); }
+    setAiBusy(true);
+    const { scenes, ai } = await generateScenes(topic, st, 5);
+    setStatus(ai ? "AI script ready! Ab edit karo ya play dabao." : "Template script ban gayi (Gemini key add karoge to AI script milegi).");
     applyScenes(scenes); setAiBusy(false);
+  };
+
+  /** One click: topic -> script -> scenes -> backgrounds -> cast -> Hindi voice -> ready to play. */
+  const autoVideo = async (o: AutoOpts) => {
+    if (!topic.trim()) { setStatus("Pehle topic likho."); return; }
+    const log = (line: string, replaceLast = false) => setAutoLog((l) => (replaceLast ? [...l.slice(0, -1), line] : [...l, line]));
+    setAutoBusy(true); setAutoLog([]); setStyle(o.style);
+    try {
+      const count = { short: 6, medium: 16, long: 30 }[o.length];
+      log("✍️ Script likh raha hu…");
+      const { scenes, ai } = await generateScenes(topic, o.style, count);
+      log(`✅ ${scenes.length} scenes ban gaye${ai ? " (AI script)" : " (template — AI script ke liye Gemini key lagao)"}`, true);
+      applyProject((pr) => ({ ...pr, characters: pr.characters.map((c) => ({ ...c, renderMode: o.cast === "3d" ? "3d" : c.renderMode === "3d" ? "cartoon" : c.renderMode })) }));
+      applyScenes(scenes);
+      log(o.cast === "3d" ? "🧊 3D characters aur backgrounds lag gaye" : "🎨 Characters aur backgrounds lag gaye");
+      setCaptions(true); setTab("story");
+      await new Promise((r) => setTimeout(r, 200));
+      if (o.voice) {
+        const list = projectRef.current.scenes; let done = 0, failed = 0;
+        log(`🎙 AI voice: 0/${list.length}`);
+        for (const sc of list) {
+          let ok = await generateVoice(sc.id);
+          if (!ok) { await new Promise((r) => setTimeout(r, 3500)); ok = await generateVoice(sc.id); }
+          ok ? done++ : failed++; log(`🎙 AI voice: ${done}/${list.length}${failed ? ` (${failed} fail)` : ""}`, true);
+          await new Promise((r) => setTimeout(r, 350));
+        }
+        if (failed) log("⚠️ Kuch scenes ki voice nahi bani. Audio tab se baaki scenes ki voice banao.");
+      }
+      seek(0); log("🎬 Taiyar! Play dabao, phir Export.");
+      setStatus("Poori video ready hai. Play karke dekho, phir Export.");
+    } catch (e) { log("❌ " + (e instanceof Error ? e.message : "Kuch gadbad hui. Dobara try karo.")); }
+    finally { setAutoBusy(false); }
+  };
+
+  const convertToMp4 = async () => {
+    if (!lastWebm) return;
+    try {
+      setConvertPct(0); setStatus("MP4 me convert ho raha hai… (video ki length ke barabar ya zyada time lag sakta hai)");
+      let ff = ffmpegRef.current;
+      if (!ff) {
+        ff = new FFmpeg(); ff.on("progress", ({ progress: v }) => setConvertPct(Math.min(99, Math.round(v * 100))));
+        const base = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";
+        await ff.load({ coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"), wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm") });
+        ffmpegRef.current = ff;
+      }
+      await ff.writeFile("input.webm", await fetchFile(lastWebm));
+      await ff.exec(["-i", "input.webm", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-c:a", "aac", "output.mp4"]);
+      const data = (await ff.readFile("output.mp4")) as Uint8Array;
+      const url = URL.createObjectURL(new Blob([data as BlobPart], { type: "video/mp4" }));
+      const a = document.createElement("a"); a.href = url; a.download = `reelmind-${project.aspect === "16:9" ? "youtube" : "short"}.mp4`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setStatus("MP4 ready! Download ho rahi hai."); setLastWebm(null);
+    } catch { setStatus("MP4 convert nahi ho payi (internet ya browser ki dikkat). WebM file CapCut me bhi khul jaati hai."); }
+    finally { setConvertPct(null); }
   };
 
   const applyScenes = (scenes: Scene[]) => {
@@ -966,9 +1045,9 @@ export default function ShortsStudioPage() {
       </nav>
       <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-3 pb-28 lg:grid lg:grid-cols-[84px_minmax(320px,400px)_minmax(0,1fr)] lg:items-start lg:gap-4 lg:pb-8">
         <section className={`glass h-fit min-w-0 rounded-3xl p-2.5 sm:p-4 lg:col-start-3 lg:row-start-1 lg:static ${pinPreview ? "sticky top-1 z-30" : ""}`}>
-          <div className="mb-3 hidden items-center justify-between text-xs text-zinc-400 lg:flex"><span className="font-bold tracking-widest text-fuchsia-300">2D SHORTS STUDIO</span><span className="flex items-center gap-2">9:16 · {Math.round(VW * quality)}×{Math.round(VH * quality)} <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
+          <div className="mb-3 hidden items-center justify-between text-xs text-zinc-400 lg:flex"><span className="font-bold tracking-widest text-fuchsia-300">REELMIND STUDIO</span><span className="flex items-center gap-3"><FormatToggle compact aspect={project.aspect ?? "9:16"} onChange={changeAspect} /><span>{Math.round(VW * quality)}×{Math.round(VH * quality)}</span> <label className="flex items-center gap-1"><input type="checkbox" checked={safeZone} onChange={e=>setSafeZone(e.target.checked)}/> Safe zone</label></span></div>
           <div className="mb-2 lg:min-h-[44px]"><ContextBar selection={ctxSelection} capCfg={capCfg} setCapCfg={setCapCfg} onPatch={(pt) => selectedElement && patchEl(selectedElement.id, pt)} onDup={() => selectedElement && dupEl(selectedElement.id)} onDel={() => selectedElement && delEl(selectedElement.id)} onLayer={(d) => selectedElement && layerEl(selectedElement.id, d)} onMore={(t) => setTab(t)} onDeselect={() => setSelection(null)} /></div>
-          <div className="workspace rounded-2xl lg:py-3"><div className="relative mx-auto w-fit"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className="mx-auto aspect-[9/16] h-[27vh] w-auto rounded-2xl border border-white/10 bg-black shadow-2xl lg:h-[calc(100dvh-440px)] lg:min-h-[300px]" style={{ touchAction: "none", cursor: selection ? "grab" : "default" }} onPointerDown={canvasDown} onPointerMove={canvasMove} onPointerUp={canvasUp} onPointerCancel={canvasUp} />{safeZone && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div></div>
+          <div className="workspace rounded-2xl lg:py-3"><div className="relative mx-auto w-fit"><canvas ref={canvasRef} width={Math.round(VW * quality)} height={Math.round(VH * quality)} className={`mx-auto rounded-2xl border border-white/10 bg-black shadow-2xl ${land ? "w-full max-w-[560px] lg:h-[calc(100dvh-440px)] lg:min-h-[240px] lg:w-auto lg:max-w-full" : "aspect-[9/16] h-[27vh] w-auto lg:h-[calc(100dvh-440px)] lg:min-h-[300px]"}`} style={{ touchAction: "none", cursor: selection ? "grab" : "default", aspectRatio: land ? "16 / 9" : undefined }} onPointerDown={canvasDown} onPointerMove={canvasMove} onPointerUp={canvasUp} onPointerCancel={canvasUp} />{safeZone && !land && <div className="pointer-events-none absolute inset-[8%] border border-dashed border-white/40"><div className="absolute inset-x-0 top-[12%] border-t border-dashed border-white/25"/><div className="absolute inset-x-0 bottom-[18%] border-t border-dashed border-white/25"/></div>}</div></div>
           <input type="range" min={0} max={total} step={0.05} value={Math.min(uiT, total)} aria-label="Timeline" className="mt-3 w-full accent-fuchsia-500 lg:mt-4"
             onChange={(e) => seek(Number(e.target.value))} />
           <div className="mt-1 flex items-center justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><button type="button" onClick={() => setPinPreview((v) => !v)} className="rounded-full border border-white/15 px-2.5 py-0.5 text-[10px] lg:hidden">{pinPreview ? "📌 Pinned" : "📍 Pin preview"}</button><span>{fmt(total)}</span></div>
@@ -986,7 +1065,7 @@ export default function ShortsStudioPage() {
         <section className="glass min-w-0 rounded-3xl p-4 md:p-5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto">
 
           {tab === "templates" && (
-            <TemplatesPanel topic={topic} setTopic={setTopic} busy={aiBusy} onHistory={loadHistory} onBlank={blankProject}
+            <TemplatesPanel topic={topic} setTopic={setTopic} busy={aiBusy} onHistory={loadHistory} onBlank={blankProject} aspect={project.aspect ?? "9:16"} onAspect={changeAspect} onAuto={(o) => void autoVideo(o)} autoBusy={autoBusy} autoLog={autoLog}
               onStyle={(st) => { if (!topic.trim()) { setStatus("Pehle topic likho (upar wale box me)."); return; } void makeScript(st); }} />
           )}
           {tab === "backgrounds" && (
@@ -1176,6 +1255,17 @@ export default function ShortsStudioPage() {
           )}
           {tab === "export" && (
             <div className="space-y-5 text-sm">
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="mb-3 text-[11px] font-extrabold tracking-widest text-fuchsia-300">VIDEO FORMAT AUR FILE</p>
+                <FormatToggle aspect={project.aspect ?? "9:16"} onChange={changeAspect} />
+                <p className="mt-2 text-[11px] leading-5 text-zinc-400">9:16 = Shorts / Reels / WhatsApp status. 16:9 = YouTube. Export Chrome me seedha <b>MP4</b> banta hai; agar browser MP4 record nahi kar sakta to WebM milti hai aur yahin se MP4 me convert kar sakte ho.</p>
+                {lastWebm && (
+                  <div className="mt-3 rounded-xl border border-amber-300/30 bg-amber-500/10 p-3">
+                    <p className="text-xs font-semibold text-amber-100">Aakhri export WebM thi ({(lastWebm.size / 1048576).toFixed(1)} MB)</p>
+                    <button type="button" disabled={convertPct !== null} onClick={() => void convertToMp4()} className="gradient-button mt-2 rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-60">{convertPct !== null ? `Convert ho raha hai… ${convertPct}%` : "⬇ MP4 me convert karo"}</button>
+                  </div>
+                )}
+              </div>
               <label className="flex items-center gap-3"><input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />Word-by-word captions dikhao</label>
               <label className="flex items-center gap-3"><input type="checkbox" checked={voicePreview} onChange={(e) => setVoicePreview(e.target.checked)} />Preview me selected browser voice (sirf preview, export me nahi aati)</label>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-3 text-xs text-zinc-400"><span>Voice, speed aur pitch ki settings ab <b>Audio</b> tab mein hain. Character-wise voice Characters tab mein.</span><button onClick={() => setTab("audio")} className="rounded-lg border border-fuchsia-400/40 px-3 py-1.5 font-bold text-fuchsia-200">Audio tab kholo</button></div>
