@@ -112,3 +112,6 @@ npm run typecheck && npm run lint && npm run build
 4. Token ko kabhi repo/memory me save mat karo; push ke liye `git -c http.extraheader="Authorization: Basic $(printf 'x-access-token:%s' "$T" | base64 -w0)" push origin HEAD`. User har push ke baad token delete karta hai — naya mangna padega (fine-grained, sirf is repo par, **Contents: Read and write**, 7 din).
 5. Kaam ke baad lint/typecheck/build chalao aur asli browser (Playwright) se screenshot dekho; jo test nahi hua wo saaf bata do.
 6. **Better option:** Claude Code (cloud/web) me GitHub app connect karo — token paste karne ki zarurat nahi.
+
+## Update 25 Dec 2026
+Phase 2 wired: 3D Set panel, SFX library, auto-video me 3D set/camera/transitions. typecheck/lint/build + headless UI check pass. Baaki: asli phone/browser me walk, transitions, export aur performance check; phir Phase 3.

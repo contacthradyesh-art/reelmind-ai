@@ -25,6 +25,9 @@ import { HISTORY_TOPICS } from "../../lib/shorts/history-templates";
 import { PHOTO_BACKGROUNDS, PHOTO_CATEGORIES } from "../../lib/shorts/photo-backgrounds";
 import { buildHistoryScript, buildLocalScript, toScenes, type RawScene, type ScriptStyle } from "../../lib/shorts/script";
 import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
+import WorldPanel from "../../components/shorts/WorldPanel";
+import SfxLibrary from "../../components/shorts/SfxLibrary";
+import { autoDirect, pickSetForTopic } from "../../lib/shorts/world3d";
 import Timeline from "../../components/shorts/Timeline";
 import AudioTab from "../../components/shorts/AudioTab";
 import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene, type SceneElement } from "../../lib/shorts/types";
@@ -869,8 +872,9 @@ export default function ShortsStudioPage() {
       const { scenes, ai } = await generateScenes(topic, o.style, count);
       log(`✅ ${scenes.length} scenes ban gaye${ai ? " (AI script)" : " (template — AI script ke liye Gemini key lagao)"}`, true);
       applyProject((pr) => ({ ...pr, characters: pr.characters.map((c) => ({ ...c, renderMode: o.cast === "3d" ? "3d" : c.renderMode === "3d" ? "cartoon" : c.renderMode })) }));
-      applyScenes(scenes);
-      log(o.cast === "3d" ? "🧊 3D characters aur backgrounds lag gaye" : "🎨 Characters aur backgrounds lag gaye");
+      const use3dSet = o.cast === "3d" && o.world;
+      applyScenes(use3dSet ? autoDirect(scenes, pickSetForTopic(topic), "day") : scenes);
+      log(use3dSet ? "🏠 3D characters, 3D set, camera aur transitions lag gaye" : o.cast === "3d" ? "🧊 3D characters aur backgrounds lag gaye" : "🎨 Characters aur backgrounds lag gaye");
       setCaptions(true); setTab("story");
       await new Promise((r) => setTimeout(r, 200));
       if (o.voice) {
@@ -1237,6 +1241,13 @@ export default function ShortsStudioPage() {
               voices={voiceOptions.filter((v) => voiceMatchesGroup(v, voiceLanguageFilter))} selectedVoice={selectedVoice} setSelectedVoice={setSelectedVoice}
               voiceRate={voiceRate} setVoiceRate={setVoiceRate} voicePitch={voicePitch} setVoicePitch={setVoicePitch}
               bgmName={bgmName} sfxName={sfxName} onBgm={(f) => void attachBgm(f)} onRemoveBgm={removeBgm} onSfx={(f) => void attachSfx(f)} loop={loopPlayback} setLoop={setLoopPlayback} />
+          )}
+          {tab === "audio" && (
+            <div className="mt-4"><SfxLibrary onPick={(f) => void attachSfx(f)} sceneLabel={`"${active.title}" scene`} /></div>
+          )}
+          {tab === "world" && (
+            <WorldPanel scene={active} index={project.scenes.findIndex((s) => s.id === active.id)} total={project.scenes.length} castIs3D={project.characters.some((c) => c.renderMode === "3d")}
+              onScene={(p) => patchScene(active.id, p)} onAll={(p) => applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((s) => ({ ...s, ...p })) }))} />
           )}
           {tab === "lyrics" && (
             <LyricsPanel
