@@ -22,6 +22,7 @@ import {
   type SavedEditorProjectSummary,
   type StoredEditorProject
 } from "@/lib/editor/project-storage";
+import { drawElement, ElementsPanel, LayerBar, type ElementPatch } from "@/components/editor/ElementTools";
 
 type AnimationName = "fade" | "slide" | "pop" | "bounce" | "float" | "spin" | "shake" | "pulse";
 type AspectRatio = "9:16" | "4:5" | "1:1" | "3:4" | "2:3" | "3:2" | "16:9";
@@ -34,7 +35,8 @@ const aspectOptions: Array<{ value: AspectRatio; label: string }> = [
   { value: "3:2", label: "Landscape · 3:2" },
   { value: "16:9", label: "Presentation · 16:9" }
 ];
-type TextLayer = { id: string; text: string; color: string; fontFamily: string; fontSize: number; x: number; y: number; animation: AnimationName; scale: number; rotation?: number; outlineColor: string; outlineWidth: number; backgroundColor: string };
+type TextLayer = { id: string; text: string; color: string; fontFamily: string; fontSize: number; x: number; y: number; animation: AnimationName; scale: number; rotation?: number; outlineColor: string; outlineWidth: number; backgroundColor: string; opacity?: number } & ElementPatch;
+const elementImages = new Map<string, HTMLImageElement>();
 type Scene = { id: string; name: string; background: string; duration: number; layers: TextLayer[]; photoUrl?: string; photoName?: string; photoSide?: "left" | "right"; photoX?: number; photoY?: number; photoScale?: number; photoRotation?: number };
 type ProjectState = { scenes: Scene[]; activeSceneId: string; activeLayerId: string; aspect: AspectRatio };
 
@@ -110,8 +112,8 @@ const ratioDimensions: Record<AspectRatio, { width: number; height: number }> = 
   "3:2": { width: 1500, height: 1000 },
   "16:9": { width: 1920, height: 1080 }
 };
-const iconByPanel: Record<string, string> = { Templates: "▦", Media: "▧", Text: "T", Scenes: "▤", Layouts: "▥", Stickers: "✦", Audio: "♫", "Brand Kit": "◈", Projects: "▣" };
-const panelLabels: Record<string, string> = { Templates: "Templates", Media: "Uploads", Text: "Text", Scenes: "Pages", Layouts: "Layouts", Stickers: "Stickers", Audio: "Music", "Brand Kit": "Brand", Projects: "Projects" };
+const iconByPanel: Record<string, string> = { Templates: "▦", Elements: "◆", Media: "▧", Text: "T", Scenes: "▤", Layouts: "▥", Stickers: "✦", Audio: "♫", "Brand Kit": "◈", Projects: "▣" };
+const panelLabels: Record<string, string> = { Templates: "Templates", Elements: "Elements", Media: "Uploads", Text: "Text", Scenes: "Pages", Layouts: "Layouts", Stickers: "Stickers", Audio: "Music", "Brand Kit": "Brand", Projects: "Projects" };
 const characterPacks = [
   { title: "People", items: ["🧑‍🎤", "🧑‍🚀", "🧑‍🍳", "🧑‍🎓", "🧑‍💻", "🦸", "🧙", "🧛"] },
   { title: "Cute & Animals", items: ["🐱", "🐶", "🐼", "🦊", "🐸", "🐵", "🐰", "🐻"] },
@@ -175,6 +177,7 @@ export default function EditorPage() {
   const [selectedTarget, setSelectedTarget] = useState<"layer" | "photo">("layer");
   const [aspect, setAspect] = useState<AspectRatio>("9:16");
   const [panel, setPanel] = useState("Templates");
+  const [imageTick, setImageTick] = useState(0);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [musicUrl, setMusicUrl] = useState("");
   const [musicName, setMusicName] = useState("");
@@ -376,9 +379,14 @@ export default function EditorPage() {
       if (layer.animation === "spin") rotation = elapsed * Math.PI * 2;
       if (layer.animation === "shake") offsetX = Math.sin(elapsed * 24) * width * 0.012;
       if (layer.animation === "pulse") scale *= 1 + Math.sin(elapsed * 5) * 0.1;
-      ctx.save(); ctx.globalAlpha = alpha;
+      ctx.save(); ctx.globalAlpha = alpha * (layer.opacity ?? 1);
       ctx.translate(width * layer.x / 100 + offsetX, height * layer.y / 100 + offsetY);
       ctx.rotate(rotation + (((layer.rotation ?? 0) * Math.PI) / 180)); ctx.scale(scale * (layer.scale ?? 1), scale * (layer.scale ?? 1)); ctx.fillStyle = layer.color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      if (layer.shape || layer.src) {
+        let pic = layer.src ? elementImages.get(layer.src) : undefined;
+        if (layer.src && !pic) { pic = new Image(); pic.onload = () => setImageTick((n) => n + 1); pic.src = layer.src; elementImages.set(layer.src, pic); }
+        drawElement(ctx, { ...layer, w: layer.w ?? 400, h: layer.h ?? 400 }, width / 1080, pic); ctx.restore(); return;
+      }
       const size = layer.fontSize * (width / 1080);
       ctx.font = `900 ${size}px "${layer.fontFamily}"`;
       ctx.shadowColor = "rgba(0,0,0,.24)"; ctx.shadowBlur = width / 70;
@@ -386,7 +394,7 @@ export default function EditorPage() {
       lines.forEach((line, index) => { const lineY = (index - (lines.length - 1) / 2) * lineHeight; if (layer.backgroundColor && layer.backgroundColor !== "transparent") { const metrics = ctx.measureText(line); ctx.fillStyle = layer.backgroundColor; ctx.fillRect(-metrics.width / 2 - size * 0.16, lineY - lineHeight * 0.43, metrics.width + size * 0.32, lineHeight * 0.86); ctx.fillStyle = layer.color; } if (layer.outlineWidth > 0) { ctx.lineJoin = "round"; ctx.strokeStyle = layer.outlineColor; ctx.lineWidth = layer.outlineWidth * (width / 1080); ctx.strokeText(line, 0, lineY, width * 0.88); } ctx.fillText(line, 0, lineY, width * 0.88); });
       ctx.restore();
     });
-  }, [fillBackground, loadPhoto]);
+  }, [fillBackground, loadPhoto, imageTick]);
 
   useEffect(() => {
     const canvas = canvasRef.current; const ctx = canvas?.getContext("2d");
@@ -544,6 +552,32 @@ export default function EditorPage() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus("Project backup downloaded. Keep it on your device to restore later.");
   };
+  const addElement = (el: ElementPatch) => {
+    const id = `element-${Date.now()}`; remember();
+    const base = { ...makeLayer(id, "", el.color ?? brandKit.colors[1] ?? "#a855f7", "Arial", 58, 50, 50, "fade"), ...el, color: el.color ?? brandKit.colors[1] ?? "#a855f7" };
+    setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, layers: [...scene.layers, base] } : scene));
+    setActiveLayerId(id); setStatus("Jud gaya. Canvas par kheench kar jagah aur size badlo.");
+  };
+  const layerAction = (action: "copy" | "delete" | "front" | "back" | "centerX" | "centerY") => {
+    if (!activeLayer) return;
+    if (action === "centerX") return patchLayer({ x: 50 });
+    if (action === "centerY") return patchLayer({ y: 50 });
+    const rest = activeScene.layers.filter((l) => l.id !== activeLayer.id);
+    if (action === "delete" && !rest.length) return;
+    const copy = { ...activeLayer, id: `copy-${Date.now()}`, x: Math.min(95, activeLayer.x + 4), y: Math.min(95, activeLayer.y + 4) };
+    const layers = action === "copy" ? [...activeScene.layers, copy] : action === "delete" ? rest : action === "front" ? [...rest, activeLayer] : [activeLayer, ...rest];
+    patchScene({ layers });
+    if (action === "copy") setActiveLayerId(copy.id);
+    if (action === "delete") setActiveLayerId(rest[rest.length - 1].id);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); layerAction("delete"); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); layerAction("copy"); }
+    };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  });
   const exportCurrentDesign = () => {
     const canvas = canvasRef.current;
     if (!canvas) {
@@ -764,6 +798,7 @@ export default function EditorPage() {
           </nav>
           <div className={`editor-content-panel ${mobilePanelOpen ? "mobile-open" : ""}`}>
             <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-fuchsia-300">Design tools</p><h2 className="mt-1 text-base font-bold">{panelLabels[panel] ?? panel}</h2></div><button className="editor-close sm:hidden" onClick={() => setMobilePanelOpen(false)}>✕</button></div>
+            {panel === "Elements" && <ElementsPanel onAdd={addElement} onError={setStatus} />}
             {panel === "Projects" && <div className="space-y-3">
               <p className="text-xs leading-5 text-zinc-400">Projects stay in this browser on this device. Download a JSON backup before clearing browser data.</p>
               <button onClick={() => void startNewProject()} className="editor-secondary w-full">＋ New project</button>
@@ -831,6 +866,7 @@ export default function EditorPage() {
 
         <section className="editor-stage">
           <div className="stage-toolbar"><div><span className="text-xs font-bold text-zinc-300">Preview</span><span className="ml-2 text-[10px] text-zinc-600">{dimensions.width} × {dimensions.height}</span></div><div className="flex items-center gap-2"><select aria-label="Canvas ratio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select sm:hidden">{aspectOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><span className="hidden rounded-md bg-white/5 px-2 py-1 text-[10px] text-zinc-500 sm:inline">{aspect}</span><button onClick={exportCurrentDesign} className="editor-play">↓ PNG</button><button onClick={playPreview} disabled={isExporting} className="editor-play">{isPlaying ? "Ⅱ Pause" : "▶ Play"}</button></div></div>
+          {activeLayer && <LayerBar opacity={activeLayer.opacity ?? 1} canDelete={activeScene.layers.length > 1} onAction={layerAction} onOpacity={(opacity) => patchLayer({ opacity })} />}
           <div className="stage-canvas-area"><div className="stage-glow" /><div className="stage-canvas-wrap relative" style={canvasStyle}><canvas ref={canvasRef} width={dimensions.width} height={dimensions.height} className="h-full w-full rounded-lg object-contain" aria-label="Design canvas preview" /><InteractiveCanvasOverlay layers={activeScene.layers} canvasWidth={dimensions.width} canvasHeight={dimensions.height} activeLayerId={selectedTarget === "photo" ? "__photo__" : activeLayerId} photoName={activeScene.photoName} photoSide={activeScene.photoSide} photoTransform={{ x: activeScene.photoX ?? (activeScene.photoSide === "left" ? 30 : 70), y: activeScene.photoY ?? 50, scale: activeScene.photoScale ?? 1, rotation: activeScene.photoRotation ?? 0 }} onSelectLayer={(id) => { setSelectedTarget("layer"); setActiveLayerId(id); }} onTransformLayer={(id, patch) => { setScenes((items) => items.map((scene) => scene.id !== activeSceneId ? scene : { ...scene, layers: scene.layers.map((layer) => layer.id === id ? { ...layer, ...patch } : layer) })); setDownloadUrl(""); }} onSelectPhoto={() => setSelectedTarget("photo")} onGestureStart={remember} onTransformPhoto={(patch) => { setSelectedTarget("photo"); setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, photoX: patch.x, photoY: patch.y, photoScale: patch.scale, photoRotation: patch.rotation } : scene)); setDownloadUrl(""); }} disabled={isPlaying || isExporting} /></div></div>
           <div className="stage-footnote"><span>Preview</span><span>Select text or photo to edit · drag to move</span></div>
         </section>

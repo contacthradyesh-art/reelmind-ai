@@ -8,6 +8,8 @@ export type EditableCanvasLayer = {
   id: string;
   text: string;
   fontSize: number;
+  w?: number;
+  h?: number;
   x: number;
   y: number;
   scale?: number;
@@ -180,8 +182,8 @@ export default function InteractiveCanvasOverlay({
         const values = startLayerValues(layer);
         const isActive = activeLayerId === layer.id;
         const longestLine = Math.max(...layer.text.split("\n").map((line) => line.length), 1);
-        const boxWidth = clamp((longestLine * layer.fontSize * 0.62 * (layer.scale ?? 1) / 1080) * 100, 12, 88);
-        const boxHeight = clamp((layer.fontSize * (canvasWidth / 1080) * Math.max(1, layer.text.split("\n").length) * 1.2 * (layer.scale ?? 1) / canvasHeight) * 100, 5, 42);
+        const boxWidth = layer.w ? clamp((layer.w * (layer.scale ?? 1) / 1080) * 100, 4, 100) : clamp((longestLine * layer.fontSize * 0.62 * (layer.scale ?? 1) / 1080) * 100, 12, 88);
+        const boxHeight = layer.h ? clamp((layer.h * (canvasWidth / 1080) * (layer.scale ?? 1) / canvasHeight) * 100, 3, 100) : clamp((layer.fontSize * (canvasWidth / 1080) * Math.max(1, layer.text.split("\n").length) * 1.2 * (layer.scale ?? 1) / canvasHeight) * 100, 5, 42);
         return (
           <div
             key={layer.id}
