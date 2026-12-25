@@ -31,6 +31,7 @@ import { autoDirect, pickSetForTopic } from "../../lib/shorts/world3d";
 import StudioGuide from "../../components/shorts/StudioGuide";
 import ModelImport from "../../components/shorts/ModelImport";
 import { restoreModels } from "../../lib/shorts/model3d";
+import YouTubePanel from "../../components/shorts/YouTubePanel";
 import Timeline from "../../components/shorts/Timeline";
 import AudioTab from "../../components/shorts/AudioTab";
 import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene, type SceneElement } from "../../lib/shorts/types";
@@ -1284,6 +1285,7 @@ export default function ShortsStudioPage() {
                   </div>
                 )}
               </div>
+              <YouTubePanel project={project} time={() => tRef.current} />
               <label className="flex items-center gap-3"><input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />Word-by-word captions dikhao</label>
               <label className="flex items-center gap-3"><input type="checkbox" checked={voicePreview} onChange={(e) => setVoicePreview(e.target.checked)} />Preview me selected browser voice (sirf preview, export me nahi aati)</label>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-3 text-xs text-zinc-400"><span>Voice, speed aur pitch ki settings ab <b>Audio</b> tab mein hain. Character-wise voice Characters tab mein.</span><button onClick={() => setTab("audio")} className="rounded-lg border border-fuchsia-400/40 px-3 py-1.5 font-bold text-fuchsia-200">Audio tab kholo</button></div>
