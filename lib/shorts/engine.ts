@@ -293,6 +293,7 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
   // Premium image-based character mode: transparent character artwork replaces the vector rig.
   // Mood-specific artwork can be supplied for consistent expression changes across scenes.
   const premiumArt = ch.artworkExpressions?.[mood] || ch.artwork;
+  const artworkTransform = ch.artworkTransform ?? {};
   if (premiumArt) {
     const image = getCharacterArt(premiumArt);
     if (image) {
@@ -302,7 +303,8 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
        const sway = Math.sin(t * 0.85) * 0.006 + (talking ? Math.sin(t * 3.1) * 0.004 : 0);
        const headNod = Math.sin(t * (talking ? 2.8 : 1.15)) * (talking ? 1.7 : 0.8);
        ctx.save();
-       ctx.translate(Math.sin(t * 1.7) * 1.8, breath + headNod);
+       ctx.translate(Math.sin(t * 1.7) * 1.8 + (artworkTransform.x ?? 0), breath + headNod + (artworkTransform.y ?? 0));
+       ctx.scale(artworkTransform.scale ?? 1, artworkTransform.scale ?? 1);
        ctx.rotate(sway);
       ctx.drawImage(image, -260, -710, 520, 790);
       // Natural periodic blink overlay for uploaded portrait artwork.
@@ -374,7 +376,8 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
         const mouthWidth = (17 + energy * (rounded ? 3 : 13)) * emotionScale;
         const mouthHeight = (2.5 + opening) * (mood === "surprised" ? 1.22 : mood === "sad" ? 0.88 : 1);
         ctx.save();
-        ctx.translate(0, -318);
+        ctx.translate(artworkTransform.mouthX ?? 0, -318 + (artworkTransform.mouthY ?? 0));
+        ctx.scale(artworkTransform.mouthScale ?? 1, artworkTransform.mouthScale ?? 1);
         // Soft lower-lip shadow gives the mouth a little depth.
         ctx.fillStyle = "rgba(48,18,28,.34)";
         ctx.beginPath(); ctx.ellipse(0, 3 + mouthHeight * .42, mouthWidth + 4, 3 + mouthHeight * .25, 0, 0, Math.PI * 2); ctx.fill();
@@ -390,7 +393,8 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
       } else if (mood !== "calm") {
         // A restrained expression cue when the portrait is not speaking.
         ctx.save();
-        ctx.translate(0, -318);
+        ctx.translate(artworkTransform.mouthX ?? 0, -318 + (artworkTransform.mouthY ?? 0));
+        ctx.scale(artworkTransform.mouthScale ?? 1, artworkTransform.mouthScale ?? 1);
         ctx.globalAlpha = 0.5;
         ctx.strokeStyle = "#421626";
         ctx.lineWidth = 3.5;
