@@ -15,11 +15,12 @@ export async function POST(req: Request) {
   const count = Math.min(40, Math.max(3, Number(body.count) || 5));
   const long = count > 8;
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const prompt = `Write a ${long ? "YouTube explainer video script (3-5 minutes, clear intro, numbered sections and a strong ending with a call to action)" : "viral 2D animated YouTube Short / Instagram Reel script"} in natural Hinglish (Hindi in Roman script).
+  const prompt = `Write a ${long ? "YouTube explainer video script (3-5 minutes, clear intro, numbered sections and a strong ending with a call to action)" : "viral 2D animated YouTube Short / Instagram Reel script"} in natural, fluent spoken Hindi.
 Topic: ${topic}
 Style: ${String(body.style ?? "emotional").slice(0, 20)}${String(body.style) === "history" ? " (educational ancient Indian history explainer for competitive exam prep: only well-established facts, teacher and student dialogue, include one exam tip)" : ""}
 Characters (use only these names as speaker): ${names.join(", ") || "Narrator"}
 Exactly ${count} scenes. Scene 1 must be a strong hook in under 10 words. Each line max ${long ? 30 : 22} words, spoken-style, no emojis. ${long ? "Teach step by step, keep facts accurate and vary the speakers." : ""}
+Write every "text" in Devanagari Hindi (so the Hindi voice-over sounds clear); spell numbers as Hindi words. Keep "title" short in Roman letters and "speaker" exactly as given.
 Return ONLY JSON: {"scenes":[{"title":string,"speaker":string,"text":string,"mood":"calm|happy|sad|angry|surprised","bg":"night|sunset|classroom|forest|studio|city","fx":"none|stars|petals|rain|sparkles|snow","camera":"push|pull|pan|static"}]}`;
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {

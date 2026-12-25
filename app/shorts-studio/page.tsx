@@ -27,6 +27,7 @@ import { buildHistoryScript, buildLocalScript, toScenes, type RawScene, type Scr
 import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
 import WorldPanel from "../../components/shorts/WorldPanel";
 import SfxLibrary from "../../components/shorts/SfxLibrary";
+import { synthSfx } from "../../lib/shorts/sfx";
 import { autoDirect, pickSetForTopic } from "../../lib/shorts/world3d";
 import StudioGuide from "../../components/shorts/StudioGuide";
 import ModelImport from "../../components/shorts/ModelImport";
@@ -894,6 +895,21 @@ export default function ShortsStudioPage() {
         }
         if (failed) log("⚠️ Kuch scenes ki voice nahi bani. Audio tab se baaki scenes ki voice banao.");
       }
+      // Pro finish: transitions, scene-change sounds, bold Hindi captions and 1080p export.
+      const moves = ["zoom", "slide", "fade", "wipe"] as const;
+      applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((s, i) => ({ ...s, transition: i ? moves[(i - 1) % moves.length] : "none" })) }));
+      setCapCfg((c) => ({ ...c, style: "karaoke", font: "baloo", color: "#ffd23f", size: "l" }));
+      setQuality(1);
+      try {
+        const kit = ensureAudio(); const list = projectRef.current.scenes;
+        for (let i = 1; i < list.length; i++) {
+          const file = await synthSfx(i === list.length - 1 ? "ding" : "whoosh");
+          sfxBuffersRef.current.set(list[i].id, await kit.ctx.decodeAudioData(await file.arrayBuffer()));
+          await saveAudioAsset(`sfx:${list[i].id}`, file);
+          setSfxName((n) => ({ ...n, [list[i].id]: file.name }));
+        }
+        log("✨ Transitions, sound effects, bade captions aur 1080p lag gaye");
+      } catch { log("⚠️ Sound effects nahi lag paaye, baaki video ready hai."); }
       seek(0); log("🎬 Taiyar! Play dabao, phir Export.");
       setStatus("Poori video ready hai. Play karke dekho, phir Export.");
     } catch (e) { log("❌ " + (e instanceof Error ? e.message : "Kuch gadbad hui. Dobara try karo.")); }
