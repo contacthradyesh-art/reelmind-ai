@@ -36,6 +36,7 @@ export default function IntroSplash() {
           <span className="gradient-text" style={{ ["--i" as string]: 8, marginLeft: "0.3em" }}>AI</span>
         </div>
         <div className="intro-tag"><span>Imagine It.</span><span>Create It.</span><span>Reel It.</span></div>
+        <p className="intro-credit">Created by <span>Shubham</span></p>
       </div>
       <div className="intro-bar" />
       <p className="intro-skip">Tap to skip</p>

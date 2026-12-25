@@ -238,3 +238,8 @@ button:not(:disabled):active { transform:scale(.985); }
 /* Canva-like canvas area */
 .workspace { background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.09) 1px,transparent 0) 0 0/18px 18px,rgba(8,6,16,.55);border:1px solid rgba(255,255,255,.06); }
 @media (max-width:1023px) { .workspace { background:transparent;border:0; } }
+
+
+/* Subtle creator credit on the opening splash */
+.intro-credit { margin:18px 0 0;font-size:11px;font-weight:500;letter-spacing:.12em;color:rgba(226,218,242,.58);animation:fadeUp .65s 1.9s both; }
+.intro-credit span { color:#e9b8ff;font-weight:700;letter-spacing:.08em;text-shadow:0 0 18px rgba(216,180,254,.24); }
