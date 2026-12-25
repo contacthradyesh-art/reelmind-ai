@@ -8,8 +8,9 @@ ReelMind AI ek browser-based **video maker** hai (Shorts/Reels 9:16 + YouTube 16
 | Cheez | Value |
 |---|---|
 | GitHub repo | https://github.com/contacthradyesh-art/reelmind-ai |
-| Main branch (live) | `main` @ `b7af748` (Phase 1 tak) |
-| WIP branch (Phase 2, abhi merge nahi) | `phase2-wip` @ `4b85925` (+ is doc ka commit) |
+| Main branch (live) | `main` @ `16dc472` = Phase 1 (`b7af748`) + user ka chhota commit "Created by Shubham splash credit" |
+| WIP branch (Phase 2, abhi merge nahi) | `phase2-wip` (`b7af748` par based; `main` se bina conflict merge hota hai — `git merge origin/main` ya rebase) |
+| Dusre branches | Remote par aur bhi branches hain (`feat/*`, `feature/*`, `fix/*`) jo user ke dusre tools ne banaye — unhe mat chhedo |
 | Deploy | Vercel, `main` se auto-deploy |
 | Server env vars (Vercel me) | `GEMINI_API_KEY` (zaroori: AI script, AI voice/TTS, character design/image). Optional: `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_IMAGE_MODEL` |
 
