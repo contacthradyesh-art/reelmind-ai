@@ -85,6 +85,9 @@ export default function RealisticCharacterStudio({ character, onChar }: Props) {
           <label className="block text-xs text-zinc-300">Character size: {(transform.scale ?? 1).toFixed(2)}×
             <input aria-label="Character artwork scale" type="range" min="0.75" max="1.3" step="0.01" value={transform.scale ?? 1} onChange={(event) => updateTransform({ scale: Number(event.target.value) })} className="mt-1 w-full accent-fuchsia-500" />
           </label>
+          <label className="block text-xs text-zinc-300">Horizontal position: {transform.x ?? 0}
+            <input aria-label="Character horizontal position" type="range" min="-90" max="90" step="1" value={transform.x ?? 0} onChange={(event) => updateTransform({ x: Number(event.target.value) })} className="mt-1 w-full accent-fuchsia-500" />
+          </label>
           <label className="block text-xs text-zinc-300">Vertical position: {transform.y ?? 0}
             <input aria-label="Character vertical position" type="range" min="-90" max="90" step="1" value={transform.y ?? 0} onChange={(event) => updateTransform({ y: Number(event.target.value) })} className="mt-1 w-full accent-fuchsia-500" />
           </label>
