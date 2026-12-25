@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { imported } from "./model3d";
 import type { Character, Mood } from "./types";
 
 /* =====================================================================
@@ -149,7 +150,7 @@ type Joints = {
   shL: THREE.Group; shR: THREE.Group; elL: THREE.Group; elR: THREE.Group;
   hipL: THREE.Group; hipR: THREE.Group; knL: THREE.Group; knR: THREE.Group; hairBack?: THREE.Object3D; chair: THREE.Group;
 };
-export type Rig = { root: THREE.Group; j: Joints; face: FaceCtl; sig: string; dispose: () => void };
+export type Rig = { root: THREE.Group; j: Joints; face: FaceCtl; sig: string; dispose: () => void; ext?: (st: PoseState) => void };
 
 const sigOf = (c: Character) => JSON.stringify([c.look, modelOf(c), c.kind]);
 
@@ -289,6 +290,8 @@ function buildRig(c: Character): Rig {
 
 const rigs = new Map<string, Rig>();
 export function getRig(c: Character): Rig {
+  const own = imported.get(c.id); // an uploaded model replaces the built-in toon rig
+  if (own) return { root: own.root, ext: own.update, sig: "own", dispose: () => {} } as unknown as Rig;
   const old = rigs.get(c.id);
   if (old && old.sig === sigOf(c)) return old;
   old?.dispose();
@@ -299,6 +302,7 @@ export function getRig(c: Character): Rig {
 
 /* ---------------- animation ---------------- */
 export function animate(rig: Rig, st: PoseState) {
+  if (rig.ext) { rig.ext(st); return; }
   const { t, mood, talking } = st, J = rig.j, mo = clamp(st.mouth);
   const breath = Math.sin(t * 2.2);
   let hipY = 0, spX = 0, spZ = 0, hipRotY = 0, headX = 0, headY = Math.sin(t * 0.7) * 0.06, headZ = 0;

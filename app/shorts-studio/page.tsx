@@ -29,6 +29,8 @@ import WorldPanel from "../../components/shorts/WorldPanel";
 import SfxLibrary from "../../components/shorts/SfxLibrary";
 import { autoDirect, pickSetForTopic } from "../../lib/shorts/world3d";
 import StudioGuide from "../../components/shorts/StudioGuide";
+import ModelImport from "../../components/shorts/ModelImport";
+import { restoreModels } from "../../lib/shorts/model3d";
 import Timeline from "../../components/shorts/Timeline";
 import AudioTab from "../../components/shorts/AudioTab";
 import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene, type SceneElement } from "../../lib/shorts/types";
@@ -269,6 +271,8 @@ export default function ShortsStudioPage() {
 
   const total = totalDuration(project);
   const active = project.scenes.find((s) => s.id === activeId) ?? project.scenes[0];
+  const charIds = project.characters.map((c) => c.id).join();
+  useEffect(() => { void restoreModels(charIds.split(",")).then((n) => { if (n) setProject((p) => ({ ...p })); }); }, [charIds]);
   setAspect(project.aspect);
   const land = project.aspect === "16:9";
   const changeAspect = (a: Aspect) => {
@@ -1184,6 +1188,7 @@ export default function ShortsStudioPage() {
                 <button onClick={()=>setShowPresetLibrary(v=>!v)} className="w-full rounded-xl border border-dashed border-fuchsia-400/40 px-3 py-2 text-xs font-bold text-fuchsia-200">{showPresetLibrary?"Hide":"＋ Browse Character Presets"} · 21+</button>
                 {showPresetLibrary&&<div className="space-y-2"><div className="flex flex-wrap gap-1">{presetCategories.map(cat=><button key={cat} onClick={()=>setPresetFilter(cat)} className={`rounded-full px-2 py-1 text-[9px] ${presetFilter===cat?"gradient-button":"border border-white/10 text-zinc-400"}`}>{cat}</button>)}</div><div className="grid grid-cols-2 gap-2">{characterPresets.filter(p=>presetFilter==="All"||p.category===presetFilter).map(p=><button key={p.name} onClick={()=>addChar(p)} disabled={project.characters.length>=24} className="rounded-lg border border-white/10 bg-white/[.03] p-2 text-left text-[10px] disabled:opacity-40"><span className="mb-1 block text-lg">{({student:"🎒",teacher:"📚",doctor:"🩺",police:"👮",farmer:"🌾",grandfather:"👴",grandmother:"👵",business:"💼",artist:"🎨",athlete:"🏅",chef:"👨‍🍳",astronaut:"🚀",royal:"👑",hero:"🦸",villain:"🦹",robot:"🤖",cat:"🐱",dog:"🐶",fairy:"🧚",custom:"✨"} as Record<string,string>)[p.kind]}</span><b>{p.name}</b><span className="mt-1 block text-[9px] text-fuchsia-300">＋ Add</span></button>)}</div></div>}
               </aside>
+                <ModelImport key={selectedCharacter.id} charId={selectedCharacter.id} name={selectedCharacter.name} onChange={(has) => { if (has) patchChar(selectedCharacter.id, { renderMode: "3d" }); else setProject((p) => ({ ...p })); }} />
               {selectedCharacter.renderMode === "3d" ? (
                 <Character3DStudio character={selectedCharacter} scene={active} onChar={(pt) => patchChar(selectedCharacter.id, pt)} onLook={(pt) => patchLook(selectedCharacter, pt)} onScene={(pt) => patchScene(active.id, pt)} />
               ) : (

@@ -115,3 +115,5 @@ npm run typecheck && npm run lint && npm run build
 
 ## Update 25 Dec 2026
 Phase 2 wired: 3D Set panel, SFX library, auto-video me 3D set/camera/transitions. typecheck/lint/build + headless UI check pass. Baaki: asli phone/browser me walk, transitions, export aur performance check; phir Phase 3.
+
+- Phase 3 shuru: Characters tab me GLB/FBX model + animation import (lib/shorts/model3d.ts, IndexedDB "reelmind-models"). Project backup me model files shaamil NAHI. Draco GLB support nahi.
