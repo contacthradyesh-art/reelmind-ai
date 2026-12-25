@@ -22,7 +22,7 @@ type Props = {
 const LENGTHS = [{ id: "short", label: "⚡ Short", sub: "~45 sec · 6 scenes" }, { id: "medium", label: "🎬 Medium", sub: "~2 min · 16 scenes" }, { id: "long", label: "📺 Long", sub: "~4 min · 30 scenes" }] as const;
 
 export default function TemplatesPanel({ topic, setTopic, busy, onStyle, onHistory, onBlank, aspect, onAspect, onAuto, autoBusy, autoLog }: Props) {
-  const [o, setO] = useState<AutoOpts>({ length: "short", cast: "2d", voice: true, style: "story", world: true });
+  const [o, setO] = useState<AutoOpts>({ length: "short", cast: "3d", voice: true, style: "story", world: true });
   const opt = (on: boolean) => `rounded-xl border px-3 py-2.5 text-left text-[11px] font-bold transition ${on ? "border-fuchsia-300 bg-fuchsia-500/20" : "border-white/15 text-zinc-300 hover:bg-white/5"}`;
   return (
     <div className="space-y-5">
