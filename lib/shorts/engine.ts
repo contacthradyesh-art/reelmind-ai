@@ -671,7 +671,7 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   };
   // Speaker movement, shot size and camera for characters drawn outside the 3D set (all 2D cast, or no set).
   const mv = scene.move3d ?? "stay", dur = Math.max(0.5, scene.duration);
-  const shotK = scene.shot3d === "close" ? 1.25 : scene.shot3d === "wide" ? 0.75 : 1;
+  const shotK = (scene.shot3d === "close" ? 1.25 : scene.shot3d === "wide" ? 0.75 : 1) * (worldOk ? 0.8 : 1); // smaller inside a set so the place stays visible
   let dx = 0, grow = 1, walking = false;
   if (mv === "walk-in") { const k = clamp(local / (dur * 0.38)); dx = lerp(-VW * 0.75, 0, 1 - (1 - k) ** 3); walking = k < 1; }
   else if (mv === "walk-across") { dx = lerp(-VW * 0.22, VW * 0.22, clamp(local / dur)); walking = true; }

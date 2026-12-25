@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { dress } from "./dressing";
 import { animate, at, getRig, grp, part, toon, type Pose3D, type PoseState } from "./char3d";
 import { DIMS } from "./canvas";
 import type { Character, Mood, Prop3D, Scene } from "./types";
@@ -86,7 +87,7 @@ const texBox = (w: number, h: number, d: number, tex: THREE.Texture, x: number, 
 };
 
 /** A room shell: floor, back wall, side walls, ceiling. */
-function shell(g: THREE.Group, floor: string, wall: string, side: string, ceiling: string, width = 16, depth = 14, height = 8) {
+function shell(g: THREE.Group, floor: string, wall: string, side: string, ceiling: string, width = 16, depth = 14, height = 13) {
   g.add(flat(width * 2, depth * 2, floor, 0, 0, 0, -Math.PI / 2));
   g.add(flat(width * 2, height, wall, 0, height / 2, -depth / 2));
   g.add(flat(depth + 14, height, side, -width, height / 2, 0, 0, Math.PI / 2));
@@ -188,7 +189,8 @@ function buildProp(kind: string): THREE.Group {
 }
 
 const setCache = new Map<string, THREE.Group>(); const propCache = new Map<string, THREE.Group>();
-const getSet = (id: SetId, l: Light3D) => { const k = `${id}|${l}`; let g = setCache.get(k); if (!g) { g = buildSet(id, l); setCache.set(k, g); } return g; };
+const shadows = (o: THREE.Object3D) => o.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+const getSet = (id: SetId, l: Light3D) => { const k = `${id}|${l}`; let g = setCache.get(k); if (!g) { g = buildSet(id, l); dress(g, id, l === "night"); shadows(g); setCache.set(k, g); } return g; };
 
 /* ---------------- lighting ---------------- */
 function applyLight(W: World, l: Light3D, indoor: boolean) {
@@ -217,6 +219,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, a: WorldArgs): boolean 
   // scene graph: set + props + characters
   const added: THREE.Object3D[] = [];
   const add = (o: THREE.Object3D) => { W.scene.add(o); added.push(o); };
+  if (!W.renderer.shadowMap.enabled) {
+    W.renderer.shadowMap.enabled = true; W.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    W.key.castShadow = true; W.key.shadow.mapSize.set(1024, 1024); W.key.shadow.bias = -0.001; W.key.shadow.normalBias = 0.04;
+    Object.assign(W.key.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.5, far: 60 }); W.key.shadow.camera.updateProjectionMatrix();
+  }
   add(getSet(setId, light));
   for (const pr of sc.props3d ?? []) {
     const key = `${sc.id}:${pr.id}:${pr.kind}`; let g = propCache.get(key); if (!g) { g = buildProp(pr.kind); propCache.set(key, g); }
@@ -256,6 +263,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, a: WorldArgs): boolean 
   const shift = feetPx - wantPx; if (Math.abs(shift) > 0.5 && shot !== "close") W.camera.setViewOffset(pw, ph, 0, shift, pw, ph);
   W.camera.updateProjectionMatrix();
 
+  for (const o of added.slice(1)) shadows(o); // characters and props cast onto the set
   try { W.renderer.render(W.scene, W.camera); } finally { for (const o of added) W.scene.remove(o); }
   ctx.drawImage(W.renderer.domElement, 0, 0, DIMS.w, DIMS.h);
   return true;
