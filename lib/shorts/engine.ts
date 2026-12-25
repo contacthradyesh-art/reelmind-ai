@@ -662,19 +662,39 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
     if (ch.renderMode !== "3d") return false;
     if (worldOk) return true; // already placed inside the 3D set
     const shot = scene.shot3d ?? "medium", k = shot === "close" ? 1.4 : shot === "wide" ? 0.68 : 1;
-    const pose = ((role === "speaker" ? scene.pose3d : scene.listenerPose3d) ?? ch.defaultPose ?? "idle") as Pose3D;
-    const pair = !!listener && !!speaker, yaw = (pair ? (role === "speaker" ? 22 : -22) : 0) + (scene.angle3d ?? 0);
+    const moving = role === "speaker" && walking;
+    const pose = moving ? "walking" : ((role === "speaker" ? scene.pose3d : scene.listenerPose3d) ?? ch.defaultPose ?? "idle") as Pose3D;
+    const pair = !!listener && !!speaker, yaw = moving ? (mv === "approach" ? 0 : 82) : (pair ? (role === "speaker" ? 22 : -22) : 0) + (scene.angle3d ?? 0);
     const x = pair ? (role === "speaker" ? VW * (LAND ? 0.3 : 0.33) : VW * (LAND ? 0.68 : 0.72)) : VW / 2, K3 = LAND ? 0.6 : 1;
     const feet = BASE_Y - 40 + (shot === "close" ? 330 * K3 : 0) + (1 - (0.65 + 0.35 * entry)) * 260 * K3; // gentle rise-in, never fully hidden when paused
-    return drawCharacter3D(ctx, ch, { t: role === "listener" ? t + 1.3 : t, pose, mood: m, talking: isTalking, mouth: mo, look: pair ? (role === "speaker" ? 0.7 : -0.7) : 0, yaw }, x, feet, (role === "speaker" ? 1.22 : 1.04) * k * K3);
+    return drawCharacter3D(ctx, ch, { t: role === "listener" ? t + 1.3 : t, pose, mood: m, talking: isTalking && !moving, mouth: mo, look: pair ? (role === "speaker" ? 0.7 : -0.7) : 0, yaw }, x + (role === "speaker" ? dx : 0), feet, (role === "speaker" ? 1.22 * grow : 1.04) * k * K3);
   };
+  // Speaker movement, shot size and camera for characters drawn outside the 3D set (all 2D cast, or no set).
+  const mv = scene.move3d ?? "stay", dur = Math.max(0.5, scene.duration);
+  const shotK = scene.shot3d === "close" ? 1.25 : scene.shot3d === "wide" ? 0.75 : 1;
+  let dx = 0, grow = 1, walking = false;
+  if (mv === "walk-in") { const k = clamp(local / (dur * 0.38)); dx = lerp(-VW * 0.75, 0, 1 - (1 - k) ** 3); walking = k < 1; }
+  else if (mv === "walk-across") { dx = lerp(-VW * 0.22, VW * 0.22, clamp(local / dur)); walking = true; }
+  else if (mv === "walk-out") { const k = clamp((local - dur * 0.55) / (dur * 0.45)); dx = VW * 0.95 * k * k; walking = k > 0 && k < 1; }
+  else if (mv === "approach") { const k = clamp(local / (dur * 0.4)); grow = lerp(0.6, 1.08, 1 - (1 - k) ** 3); walking = k < 1; }
+  const bob = walking ? -Math.abs(Math.sin(t * 9)) * 26 : 0;
+  // Over a 3D set the set has its own camera; let the 2D characters follow it too.
+  const follow = worldOk ? (cam === "push" ? lerp(1, 1.1, p) : cam === "pull" ? lerp(1.1, 1, p) : 1) : cam === "crane" ? lerp(1.12, 1, p) : cam === "orbit" ? 1.08 : 1;
+  const drift = cam === "orbit" ? lerp(-60, 60, p) : worldOk && cam === "pan" ? lerp(50, -50, p) : 0;
+  const lift = cam === "crane" ? lerp(90, 0, p) : 0;
+  ctx.save();
+  ctx.translate(VW / 2 + drift, BASE_Y + lift); ctx.scale(follow, follow); ctx.translate(-VW / 2, -BASE_Y);
+  /** Draws a 2D character scaled around its feet, so shot size and walking keep it on the floor. */
+  const at = (x: number, y: number, k: number, draw: () => void) => { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); draw(); ctx.restore(); };
   if (listener) {
     const lm: Mood = scene.mood === "sad" ? "sad" : "calm";
-    if (!cast3D(listener, "listener", lm, 0, false)) drawCharacter(ctx, listener, VW * (LAND ? 0.72 : 0.79), BASE_Y - (1620 - 1290) * K + (1 - entry) * 220 * K, 0.72 * K, t + 1.3, 0, scene.mood === "angry" ? "calm" : scene.mood === "sad" ? "sad" : "calm", -1, false);
+    if (!cast3D(listener, "listener", lm, 0, false)) at(VW * (LAND ? 0.72 : 0.79), BASE_Y, shotK, () => drawCharacter(ctx, listener, VW * (LAND ? 0.72 : 0.79), BASE_Y - (1620 - 1290) * K + (1 - entry) * 220 * K, 0.72 * K, t + 1.3, 0, scene.mood === "angry" ? "calm" : scene.mood === "sad" ? "sad" : "calm", -1, false));
   }
   if (speaker) {
-    if (!cast3D(speaker, "speaker", scene.mood, mouth, talking)) drawCharacter(ctx, speaker, listener ? VW * (LAND ? 0.3 : 0.36) : VW / 2, BASE_Y - (1620 - 1225) * K + (1 - entry) * 420 * K, K, t, mouth, scene.mood, 1, talking);
+    const sx = (listener ? VW * (LAND ? 0.3 : 0.36) : VW / 2) + dx;
+    if (!cast3D(speaker, "speaker", scene.mood, mouth, talking)) at(sx, BASE_Y, shotK * grow, () => drawCharacter(ctx, speaker, sx, BASE_Y - (1620 - 1225) * K + (mv === "stay" ? (1 - entry) * 420 * K : 0) + bob, K, t, walking ? 0 : mouth, scene.mood, 1, talking && !walking));
   }
+  ctx.restore();
   ctx.restore();
 
   // bottom panel

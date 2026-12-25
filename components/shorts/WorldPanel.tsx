@@ -52,6 +52,7 @@ export default function WorldPanel({ scene, index, total, onScene, onAll, castIs
         <Box title="TIME OF DAY">
           <div className="grid grid-cols-3 gap-2">{LIGHTS.map((l) => <button key={l.id} type="button" onClick={() => onScene({ light3d: l.id })} className={btn(light === l.id)}>{l.icon} {l.label}</button>)}</div>
         </Box>
+      </>)}
 
         <Box title="CAMERA">
           <div className="space-y-3">
@@ -65,6 +66,7 @@ export default function WorldPanel({ scene, index, total, onScene, onAll, castIs
           <p className="mt-2 text-[10px] text-zinc-500">Chalte waqt character apne aap walking pose me aata hai, aur pahunch kar baat karta hai.</p>
         </Box>
 
+      {on && (<>
         <Box title={`PROPS (${props.length})`}>
           <div className="grid grid-cols-4 gap-2">
             {PROP_KINDS.map((k) => (
