@@ -11,6 +11,7 @@ import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import CaptionPicker from "../../components/shorts/CaptionPicker";
 import ContextBar, { type Selection } from "../../components/shorts/ContextBar";
 import Character3DStudio from "../../components/shorts/Character3DStudio";
+import RealisticCharacterStudio from "../../components/shorts/RealisticCharacterStudio";
 import ElementsPanel from "../../components/shorts/ElementsPanel";
 import { drawBust3D } from "../../lib/shorts/char3d";
 import PagesStrip from "../../components/shorts/PagesStrip";
@@ -1180,6 +1181,8 @@ export default function ShortsStudioPage() {
               </aside>
               {selectedCharacter.renderMode === "3d" ? (
                 <Character3DStudio character={selectedCharacter} scene={active} onChar={(pt) => patchChar(selectedCharacter.id, pt)} onLook={(pt) => patchLook(selectedCharacter, pt)} onScene={(pt) => patchScene(active.id, pt)} />
+              ) : selectedCharacter.renderMode === "realistic" && selectedCharacter.artwork ? (
+                <RealisticCharacterStudio character={selectedCharacter} onChar={(pt) => patchChar(selectedCharacter.id, pt)} />
               ) : (
               <section className="min-w-0 space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-[10px] font-bold tracking-widest text-zinc-400">CHARACTER PREVIEW & RIGGING STAGE</p><p className="mt-1 text-sm font-bold">Character Preview — {selectedCharacter.name}</p></div><div className="flex gap-1 rounded-lg border border-white/10 p-1"><button onClick={()=>setPreviewMode("half")} className={`rounded-md px-2 py-1 text-[10px] ${previewMode==="half"?"gradient-button":""}`}>Half-Body</button><button onClick={()=>setPreviewMode("full")} className={`rounded-md px-2 py-1 text-[10px] ${previewMode==="full"?"gradient-button":""}`}>Full-Body</button></div></div>

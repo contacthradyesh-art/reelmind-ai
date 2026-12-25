@@ -8,6 +8,7 @@ ReelMind AI is a browser-based vertical video editor built with Next.js App Rout
 - Local workspace at `/studio`: open Design Studio or 2D Shorts Studio and manage named, on-device projects.
 - Design Studio at `/editor`: original, editable multi-page templates with search and categories; social, story, square, poster, portrait, landscape and presentation canvas sizes; text/photo layers, stickers, layouts, animations, music, brand kit, local project library, JSON backup/restore, PNG image export and MP4 video export.
 - **2D Shorts Studio at `/shorts-studio`**: fully in-browser 2D vector animation with selectable system/browser speech voices, voice test, speech-rate and pitch controls for live preview (available voices depend on the device/browser). Built-in cartoon characters (hair styles, colours, glasses, moods, blinking, bobbing), audio-driven lip-sync, 6 animated backgrounds, rain/stars/petals/sparkles/snow FX, push/pull/pan camera, word-by-word highlighted captions, AI Hinglish script generator (Gemini via `/api/script`, with offline template fallback), browser Hindi voice preview, autosave and 720p/1080p WebM export with audio.
+- **Realistic Character Studio**: image-based character preview with mood-specific artwork, animated breathing/blink and audio-envelope mouth motion; saved per-character artwork scale, position and mouth alignment/strength controls. This is a 2D artwork/sprite workflow, not a phoneme-accurate facial rig.
 
 ## Requirements
 - Node.js 20.9 or newer
