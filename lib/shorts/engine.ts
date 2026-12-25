@@ -3,6 +3,7 @@ import { BACKGROUND_PRESETS } from "./backgrounds";
 import { lyricAt } from "./lyrics";
 import { drawElements, type ElementGuides } from "./elements";
 import { drawCharacter3D, type Pose3D } from "./char3d";
+import { drawWorld, is3DWorldSupported } from "./world3d";
 import { isPhotoBackground, photoBackgroundSrc } from "./photo-backgrounds";
 import { DEFAULT_CAPTION, drawCaption, type CaptionConfig, type CaptionEdit } from "./captions";
 
@@ -620,7 +621,7 @@ export function drawCharacter(ctx: Ctx, ch: Character, x: number, y: number, sca
 }
 
 /* ---------- frame ---------- */
-export type FrameOpts = { amp?: number; captions: boolean; quality: number; caption?: CaptionConfig; captionEdit?: CaptionEdit | null; selectedElementId?: string | null; guides?: ElementGuides };
+export type FrameOpts = { amp?: number; captions: boolean; quality: number; caption?: CaptionConfig; captionEdit?: CaptionEdit | null; noTransition?: boolean; selectedElementId?: string | null; guides?: ElementGuides };
 
 export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOpts) {
   setAspect(project.aspect);
@@ -633,25 +634,33 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   const speaker = project.characters.find((c) => c.id === scene.speakerId) ?? project.characters[0];
   const listener = project.characters.find((c) => c.id === scene.listenerId && c.id !== speaker?.id);
 
-  // camera
+  // camera (3D worlds do their own real camera moves)
+  const useWorld = !!scene.set3d && is3DWorldSupported();
+  const tr = scene.transition ?? "none", trOn = tr !== "none" && info.index > 0 && local < 0.6 && !opts.noTransition;
   const cam = scene.camera;
-  const zoom = cam === "push" ? lerp(1, 1.1, p) : cam === "pull" ? lerp(1.1, 1, p) : cam === "pan" ? 1.07 : 1;
-  const pan = cam === "pan" ? lerp(-50, 50, p) : 0;
+  const zoom = useWorld ? 1 : cam === "push" ? lerp(1, 1.1, p) : cam === "pull" ? lerp(1.1, 1, p) : cam === "pan" ? 1.07 : 1;
+  const pan = useWorld ? 0 : cam === "pan" ? lerp(-50, 50, p) : 0;
   ctx.save();
   ctx.translate(VW / 2, VH / 2); ctx.scale(zoom, zoom); ctx.translate(-VW / 2 + (cam === "pan" ? -pan : 0), -VH / 2);
-  const hasPreset = scene.backgroundPresetId ? (isPhotoBackground(scene.backgroundPresetId) ? drawPhotoBg(ctx, scene.backgroundPresetId, t) : drawPresetBg(ctx, scene.backgroundPresetId, t, pan * 3)) : false;
-  if (!hasPreset) drawBg(ctx, scene.bg, t, pan * 3);
-  drawFx(ctx, scene.fx, t);
+  const flatBg = () => {
+    const hasPreset = scene.backgroundPresetId ? (isPhotoBackground(scene.backgroundPresetId) ? drawPhotoBg(ctx, scene.backgroundPresetId, t) : drawPresetBg(ctx, scene.backgroundPresetId, t, pan * 3)) : false;
+    if (!hasPreset) drawBg(ctx, scene.bg, t, pan * 3);
+  };
+  if (!useWorld) flatBg();
 
   const entry = easeOutBack(clamp(local / 0.55));
   const talking = !!speaker && scene.text.trim().length > 0;
   const pseudo = talking ? clamp((0.5 + 0.5 * Math.sin(t * 13)) * (0.55 + 0.45 * Math.sin(t * 4.7 + 1)) * 1.1) : 0;
   const mouth = opts.amp !== undefined ? clamp(opts.amp * 3.2) : pseudo;
+  const worldOk = useWorld && drawWorld(ctx, { scene, t, local, speaker, listener, mouth, talking, mood: scene.mood, entry, baseY: BASE_Y, lowCaption: LAND });
+  if (useWorld && !worldOk) flatBg();
+  drawFx(ctx, scene.fx, t);
 
   const K = LAND ? 0.74 : 1; // landscape: characters scaled to fit above the shorter caption bar
   // Real 3D cast: full-body toon-shaded models placed on the "floor" above the caption panel.
   const cast3D = (ch: Character, role: "speaker" | "listener", m: Mood, mo: number, isTalking: boolean): boolean => {
     if (ch.renderMode !== "3d") return false;
+    if (worldOk) return true; // already placed inside the 3D set
     const shot = scene.shot3d ?? "medium", k = shot === "close" ? 1.4 : shot === "wide" ? 0.68 : 1;
     const pose = ((role === "speaker" ? scene.pose3d : scene.listenerPose3d) ?? ch.defaultPose ?? "idle") as Pose3D;
     const pair = !!listener && !!speaker, yaw = (pair ? (role === "speaker" ? 22 : -22) : 0) + (scene.angle3d ?? 0);
@@ -696,7 +705,27 @@ export function renderFrame(ctx: Ctx, project: Project, t: number, opts: FrameOp
   ctx.font = "700 30px Poppins, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillText("ReelMind AI", 60, 120);
   // scene fade in/out
   // first scene opens clean (so the paused preview is never a black frame); later scenes dip softly, never fully black
-  const fadeIn = info.index === 0 ? 0 : clamp(1 - local / 0.25) * 0.6;
+  const fadeIn = info.index === 0 || tr !== "none" ? 0 : clamp(1 - local / 0.25) * 0.6;
   const fade = Math.max(fadeIn, clamp((local - (scene.duration - 0.2)) / 0.2) * 0.6);
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, VW, VH); }
+  if (trOn) applyTransition(ctx, project, t, local, tr, opts);
+}
+
+let trCanvas: HTMLCanvasElement | null = null;
+/** Blends the end of the previous scene over the start of this one (fade, slide, zoom, wipe, flash). */
+function applyTransition(ctx: Ctx, project: Project, t: number, local: number, kind: string, opts: FrameOpts) {
+  if (!trCanvas) trCanvas = document.createElement("canvas");
+  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  if (trCanvas.width !== cw || trCanvas.height !== ch) { trCanvas.width = cw; trCanvas.height = ch; }
+  const octx = trCanvas.getContext("2d"); if (!octx) return;
+  renderFrame(octx, project, t - local - 0.02, { ...opts, noTransition: true, captionEdit: null, selectedElementId: null, guides: null });
+  setAspect(project.aspect);
+  const x = clamp(local / 0.6), k = x * x * (3 - 2 * x); // smoothstep
+  ctx.save();
+  if (kind === "fade") { ctx.globalAlpha = 1 - k; ctx.drawImage(trCanvas, 0, 0, VW, VH); }
+  else if (kind === "slide") { ctx.drawImage(trCanvas, -k * VW, 0, VW, VH); }
+  else if (kind === "zoom") { ctx.globalAlpha = 1 - k; ctx.translate(VW / 2, VH / 2); const z = 1 + k * 0.7; ctx.scale(z, z); ctx.translate(-VW / 2, -VH / 2); ctx.drawImage(trCanvas, 0, 0, VW, VH); }
+  else if (kind === "wipe") { ctx.beginPath(); ctx.rect(k * VW, 0, VW, VH); ctx.clip(); ctx.drawImage(trCanvas, 0, 0, VW, VH); }
+  else if (kind === "flash") { ctx.globalAlpha = clamp(1 - k * 2.2); ctx.drawImage(trCanvas, 0, 0, VW, VH); ctx.globalAlpha = clamp(0.9 * (1 - k * 1.4)); ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, VW, VH); }
+  ctx.restore();
 }

@@ -1,7 +1,7 @@
 export type Mood = "calm" | "happy" | "sad" | "angry" | "surprised";
 export type Bg = "night" | "sunset" | "classroom" | "forest" | "studio" | "city";
 export type Fx = "none" | "stars" | "petals" | "rain" | "sparkles" | "snow";
-export type Camera = "push" | "pull" | "pan" | "static";
+export type Camera = "push" | "pull" | "pan" | "static" | "orbit" | "crane";
 export type HairStyle = "short" | "messy" | "long" | "bun" | "cap";
 
 export type Look = {
@@ -44,15 +44,19 @@ export type Scene = {
   elements?: SceneElement[];
   /** 3D character direction for this scene (used when a character is in Real 3D mode). */
   pose3d?: string; listenerPose3d?: string; angle3d?: number; shot3d?: "wide" | "medium" | "close";
+  /** 3D world: set (room), time of day, props, how the speaker moves, and the transition into this scene. */
+  set3d?: string; light3d?: "day" | "evening" | "night"; props3d?: Prop3D[]; move3d?: "stay" | "walk-in" | "walk-across" | "walk-out" | "approach";
+  transition?: "none" | "fade" | "slide" | "zoom" | "wipe" | "flash";
 };
 
 export type LyricLine = { id: string; start: number; end: number; text: string };
+export type Prop3D = { id: string; kind: string; x: number; z: number; rot: number; s: number };
 export type Project = { aspect?: "9:16" | "16:9"; characters: Character[]; scenes: Scene[]; lyrics?: LyricLine[]; songStart?: number; songLen?: number };
 
 export const MOODS: Mood[] = ["calm", "happy", "sad", "angry", "surprised"];
 export const BGS: Bg[] = ["night", "sunset", "classroom", "forest", "studio", "city"];
 export const FXS: Fx[] = ["none", "stars", "petals", "rain", "sparkles", "snow"];
-export const CAMERAS: Camera[] = ["push", "pull", "pan", "static"];
+export const CAMERAS: Camera[] = ["push", "pull", "pan", "static", "orbit", "crane"];
 export const HAIR_STYLES: HairStyle[] = ["short", "messy", "long", "bun", "cap"];
 
 export const starterCharacters: Character[] = [

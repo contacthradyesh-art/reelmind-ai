@@ -25,7 +25,7 @@ export type PoseState = { t: number; pose: Pose3D; mood: Mood; talking: boolean;
 const OUT = 0x140c24;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mixHex = (hex: string, to: string, k: number) => new THREE.Color(hex).lerp(new THREE.Color(to), k);
-const shadeHex = (hex: string, k: number) => `#${(k >= 0 ? mixHex(hex, "#ffffff", k) : mixHex(hex, "#000000", -k)).getHexString()}`;
+export const shadeHex = (hex: string, k: number) => `#${(k >= 0 ? mixHex(hex, "#ffffff", k) : mixHex(hex, "#000000", -k)).getHexString()}`;
 
 /* ---------------- shared stage ---------------- */
 type Stage = { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; W: number; H: number };
@@ -59,10 +59,10 @@ function gradMap() {
   if (!gradient) { const d = new Uint8Array([70, 150, 225, 255]); gradient = new THREE.DataTexture(d, d.length, 1, THREE.RedFormat); gradient.minFilter = gradient.magFilter = THREE.NearestFilter; gradient.needsUpdate = true; }
   return gradient;
 }
-const toon = (c: string | THREE.Color) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradMap() });
+export const toon = (c: string | THREE.Color) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradMap() });
 const outlineMat = new THREE.MeshBasicMaterial({ color: OUT, side: THREE.BackSide });
 
-function part(geo: THREE.BufferGeometry, color: string | THREE.Color, outline = 0.026): THREE.Mesh {
+export function part(geo: THREE.BufferGeometry, color: string | THREE.Color, outline = 0.026): THREE.Mesh {
   const m = new THREE.Mesh(geo, toon(color));
   if (outline > 0) {
     geo.computeBoundingBox(); const sz = new THREE.Vector3(); geo.boundingBox!.getSize(sz);
@@ -72,8 +72,8 @@ function part(geo: THREE.BufferGeometry, color: string | THREE.Color, outline = 
   }
   return m;
 }
-const at = <T extends THREE.Object3D>(o: T, x = 0, y = 0, z = 0): T => { o.position.set(x, y, z); return o; };
-const grp = (name?: string) => { const g = new THREE.Group(); if (name) g.name = name; return g; };
+export const at = <T extends THREE.Object3D>(o: T, x = 0, y = 0, z = 0): T => { o.position.set(x, y, z); return o; };
+export const grp = (name?: string) => { const g = new THREE.Group(); if (name) g.name = name; return g; };
 
 /* ---------------- face (canvas texture on the head) ---------------- */
 const FACE_PX = 512;
@@ -298,7 +298,7 @@ export function getRig(c: Character): Rig {
 }
 
 /* ---------------- animation ---------------- */
-function animate(rig: Rig, st: PoseState) {
+export function animate(rig: Rig, st: PoseState) {
   const { t, mood, talking } = st, J = rig.j, mo = clamp(st.mouth);
   const breath = Math.sin(t * 2.2);
   let hipY = 0, spX = 0, spZ = 0, hipRotY = 0, headX = 0, headY = Math.sin(t * 0.7) * 0.06, headZ = 0;

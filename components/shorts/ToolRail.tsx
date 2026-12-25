@@ -1,11 +1,12 @@
 "use client";
 
-export type Tool = "templates" | "story" | "backgrounds" | "elements" | "characters" | "subtitles" | "lyrics" | "audio" | "export";
+export type Tool = "templates" | "story" | "backgrounds" | "world" | "elements" | "characters" | "subtitles" | "lyrics" | "audio" | "export";
 
 export const TOOLS: { id: Tool; icon: string; label: string }[] = [
   { id: "templates", icon: "🧩", label: "Templates" },
   { id: "story", icon: "📖", label: "Script" },
   { id: "backgrounds", icon: "🖼", label: "Backgrounds" },
+  { id: "world", icon: "🏠", label: "3D Set" },
   { id: "elements", icon: "🔤", label: "Text" },
   { id: "characters", icon: "🧑‍🎨", label: "Characters" },
   { id: "subtitles", icon: "💬", label: "Captions" },
