@@ -28,6 +28,7 @@ import { BACKGROUND_PRESETS } from "../../lib/shorts/backgrounds";
 import WorldPanel from "../../components/shorts/WorldPanel";
 import SfxLibrary from "../../components/shorts/SfxLibrary";
 import { autoDirect, pickSetForTopic } from "../../lib/shorts/world3d";
+import StudioGuide from "../../components/shorts/StudioGuide";
 import Timeline from "../../components/shorts/Timeline";
 import AudioTab from "../../components/shorts/AudioTab";
 import { BGS, CAMERAS, FXS, HAIR_STYLES, MOODS, characterPresets, starterCharacters, starterScenes, uid, type Character, type Mood, type Project, type Scene, type SceneElement } from "../../lib/shorts/types";
@@ -192,7 +193,7 @@ export default function ShortsStudioPage() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [projectName, setProjectName] = useState("Untitled 2D Short");
   const [activeId, setActiveId] = useState(starterScenes[0].id);
-  const [tab, setTab] = useState<Tab>("story");
+  const [tab, setTab] = useState<Tab>("templates");
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [captions, setCaptions] = useState(true);
@@ -1057,7 +1058,7 @@ export default function ShortsStudioPage() {
           <div className="mt-1 flex items-center justify-between text-xs text-zinc-400"><span>{fmt(uiT)}</span><button type="button" onClick={() => setPinPreview((v) => !v)} className="rounded-full border border-white/15 px-2.5 py-0.5 text-[10px] lg:hidden">{pinPreview ? "📌 Pinned" : "📍 Pin preview"}</button><span>{fmt(total)}</span></div>
           <div className="mt-1.5 grid grid-cols-2 gap-2 lg:mt-3">
             <button disabled={exporting} onClick={() => (playing ? stopPlayback() : startPlayback(tRef.current >= total - 0.05 ? 0 : tRef.current, false))} className="gradient-button rounded-xl py-2 text-sm font-bold disabled:opacity-50 lg:py-3">{playing && !exporting ? "⏸ Pause" : "▶ Play"}</button>
-            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length&&!window.confirm(`${missing.length} scene(s) mein voiceover nahi hai. Bina voice ke (sirf BGM/SFX ke saath) export karna hai? Cancel dabake Audio tab mein voice add kar sakte ho.`)){setStatus("Audio tab mein record, attach ya AI voice se voice add karo.");setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-2 lg:py-2.5 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Export WebM"}</button>
+            <button disabled={exporting} onClick={() => { const missing=project.scenes.filter(s=>!buffersRef.current.has(s.id)); if(missing.length&&!window.confirm(`${missing.length} scene(s) mein voiceover nahi hai. Bina voice ke (sirf BGM/SFX ke saath) export karna hai? Cancel dabake Audio tab mein voice add kar sakte ho.`)){setStatus("Audio tab mein record, attach ya AI voice se voice add karo.");setTab("audio");return;} void startPlayback(0,true); }} className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 py-2 lg:py-2.5 text-sm font-bold hover:bg-fuchsia-500/20 disabled:opacity-50">{exporting ? "Exporting…" : "⬇ Video download karo"}</button>
           </div>
           <p className="mt-1.5 line-clamp-1 text-[11px] leading-4 text-zinc-400 lg:mt-3 lg:line-clamp-none lg:text-xs lg:leading-5">{status}</p>
         </section>
@@ -1067,6 +1068,7 @@ export default function ShortsStudioPage() {
         </div>
         <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1"><ToolRail tab={tab} setTab={setTab} /></div>
         <section className="glass min-w-0 rounded-3xl p-4 md:p-5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto">
+          <StudioGuide tab={tab} setTab={setTab} voiced={project.scenes.filter((s) => audioNames[s.id]).length} total={project.scenes.length} />
 
           {tab === "templates" && (
             <TemplatesPanel topic={topic} setTopic={setTopic} busy={aiBusy} onHistory={loadHistory} onBlank={blankProject} aspect={project.aspect ?? "9:16"} onAspect={changeAspect} onAuto={(o) => void autoVideo(o)} autoBusy={autoBusy} autoLog={autoLog}
