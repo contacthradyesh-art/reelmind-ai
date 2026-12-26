@@ -22,7 +22,7 @@ import {
   type SavedEditorProjectSummary,
   type StoredEditorProject
 } from "@/lib/editor/project-storage";
-import { drawElement, ElementsPanel, LayerBar, type ElementPatch } from "@/components/editor/ElementTools";
+import { drawElement, ElementsPanel, LayerBar, type ElementPatch, type Kit } from "@/components/editor/ElementTools";
 
 type AnimationName = "fade" | "slide" | "pop" | "bounce" | "float" | "spin" | "shake" | "pulse";
 type AspectRatio = "9:16" | "4:5" | "1:1" | "3:4" | "2:3" | "3:2" | "16:9";
@@ -355,7 +355,7 @@ export default function EditorPage() {
       ctx.translate(photoCenterX, photoCenterY); ctx.rotate(((scene.photoRotation ?? 0) * Math.PI) / 180); ctx.scale(photoScale, photoScale);
       ctx.drawImage(image, -imageWidth / 2, -imageHeight / 2, imageWidth, imageHeight);
       ctx.restore();
-    } else if (!scene.photoUrl) {
+    } else if (!scene.photoUrl && !scene.layers.some((l) => l.shape || l.src)) {
       // Empty image slot: subtle dashed frame signals where the creator can place a photo.
       const slotWidth = width * 0.34;
       const slotHeight = height * 0.36;
@@ -557,6 +557,12 @@ export default function EditorPage() {
     const base = { ...makeLayer(id, "", el.color ?? brandKit.colors[1] ?? "#a855f7", "Arial", 58, 50, 50, "fade"), ...el, color: el.color ?? brandKit.colors[1] ?? "#a855f7" };
     setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, layers: [...scene.layers, base] } : scene));
     setActiveLayerId(id); setStatus("Jud gaya. Canvas par kheench kar jagah aur size badlo.");
+  };
+  const applyKit = (kit: Kit) => {
+    const stamp = Date.now();
+    const layers = kit.items.map((item, i) => ({ ...makeLayer(`kit-${stamp}-${i}`, item.text ?? "", item.color ?? "#ffffff", item.fontFamily ?? "Poppins", item.fontSize ?? 58, item.x ?? 50, item.y, "fade"), ...item, x: item.x ?? 50, text: item.text ?? "" }));
+    patchScene({ background: kit.background, layers, photoUrl: undefined, photoName: undefined });
+    setActiveLayerId(layers[layers.length - 1].id); setStatus(`${kit.name} design lag gaya. Kisi bhi text par tap karke badlo.`);
   };
   const layerAction = (action: "copy" | "delete" | "front" | "back" | "centerX" | "centerY") => {
     if (!activeLayer) return;
@@ -798,7 +804,7 @@ export default function EditorPage() {
           </nav>
           <div className={`editor-content-panel ${mobilePanelOpen ? "mobile-open" : ""}`}>
             <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-fuchsia-300">Design tools</p><h2 className="mt-1 text-base font-bold">{panelLabels[panel] ?? panel}</h2></div><button className="editor-close sm:hidden" onClick={() => setMobilePanelOpen(false)}>✕</button></div>
-            {panel === "Elements" && <ElementsPanel onAdd={addElement} onError={setStatus} />}
+            {panel === "Elements" && <ElementsPanel onAdd={addElement} onError={setStatus} onBackground={(background) => patchScene({ background })} onKit={applyKit} />}
             {panel === "Projects" && <div className="space-y-3">
               <p className="text-xs leading-5 text-zinc-400">Projects stay in this browser on this device. Download a JSON backup before clearing browser data.</p>
               <button onClick={() => void startNewProject()} className="editor-secondary w-full">＋ New project</button>
@@ -866,7 +872,7 @@ export default function EditorPage() {
 
         <section className="editor-stage">
           <div className="stage-toolbar"><div><span className="text-xs font-bold text-zinc-300">Preview</span><span className="ml-2 text-[10px] text-zinc-600">{dimensions.width} × {dimensions.height}</span></div><div className="flex items-center gap-2"><select aria-label="Canvas ratio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select sm:hidden">{aspectOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><span className="hidden rounded-md bg-white/5 px-2 py-1 text-[10px] text-zinc-500 sm:inline">{aspect}</span><button onClick={exportCurrentDesign} className="editor-play">↓ PNG</button><button onClick={playPreview} disabled={isExporting} className="editor-play">{isPlaying ? "Ⅱ Pause" : "▶ Play"}</button></div></div>
-          {activeLayer && <LayerBar opacity={activeLayer.opacity ?? 1} canDelete={activeScene.layers.length > 1} onAction={layerAction} onOpacity={(opacity) => patchLayer({ opacity })} />}
+          {activeLayer && <LayerBar opacity={activeLayer.opacity ?? 1} canDelete={activeScene.layers.length > 1} onAction={layerAction} onOpacity={(opacity) => patchLayer({ opacity })} filter={activeLayer.filter} onFilter={activeLayer.src ? (filter) => patchLayer({ filter }) : undefined} />}
           <div className="stage-canvas-area"><div className="stage-glow" /><div className="stage-canvas-wrap relative" style={canvasStyle}><canvas ref={canvasRef} width={dimensions.width} height={dimensions.height} className="h-full w-full rounded-lg object-contain" aria-label="Design canvas preview" /><InteractiveCanvasOverlay layers={activeScene.layers} canvasWidth={dimensions.width} canvasHeight={dimensions.height} activeLayerId={selectedTarget === "photo" ? "__photo__" : activeLayerId} photoName={activeScene.photoName} photoSide={activeScene.photoSide} photoTransform={{ x: activeScene.photoX ?? (activeScene.photoSide === "left" ? 30 : 70), y: activeScene.photoY ?? 50, scale: activeScene.photoScale ?? 1, rotation: activeScene.photoRotation ?? 0 }} onSelectLayer={(id) => { setSelectedTarget("layer"); setActiveLayerId(id); }} onTransformLayer={(id, patch) => { setScenes((items) => items.map((scene) => scene.id !== activeSceneId ? scene : { ...scene, layers: scene.layers.map((layer) => layer.id === id ? { ...layer, ...patch } : layer) })); setDownloadUrl(""); }} onSelectPhoto={() => setSelectedTarget("photo")} onGestureStart={remember} onTransformPhoto={(patch) => { setSelectedTarget("photo"); setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, photoX: patch.x, photoY: patch.y, photoScale: patch.scale, photoRotation: patch.rotation } : scene)); setDownloadUrl(""); }} disabled={isPlaying || isExporting} /></div></div>
           <div className="stage-footnote"><span>Preview</span><span>Select text or photo to edit · drag to move</span></div>
         </section>

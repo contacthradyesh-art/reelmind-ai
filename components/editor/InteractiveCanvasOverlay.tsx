@@ -75,6 +75,7 @@ export default function InteractiveCanvasOverlay({
     startDistance: number;
   } | null>(null);
   const [gestureActive, setGestureActive] = useState(false);
+  const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
 
   const startGesture = (
     event: ReactPointerEvent<HTMLElement>,
@@ -125,6 +126,15 @@ export default function InteractiveCanvasOverlay({
       : gesture.kind === "scale"
         ? { scale: clamp(gesture.originScale * (Math.hypot(event.clientX - gesture.centerClientX, event.clientY - gesture.centerClientY) / gesture.startDistance), 0.2, 4) }
         : { rotation: gesture.originRotation + (Math.atan2(event.clientY - gesture.centerClientY, event.clientX - gesture.centerClientX) * 180 / Math.PI - gesture.startAngle) };
+    if (gesture.kind === "move" && "x" in patch) {
+      // Snap to the page centre or another item's centre, and show the guide line.
+      const others = layers.filter((l) => l.id !== gesture.id);
+      const gx = [50, ...others.map((l) => l.x)].find((v) => Math.abs(v - (patch.x as number)) < 1.5);
+      const gy = [50, ...others.map((l) => l.y)].find((v) => Math.abs(v - (patch.y as number)) < 1);
+      if (gx !== undefined) patch.x = gx;
+      if (gy !== undefined) patch.y = gy;
+      setGuides({ x: gx, y: gy });
+    }
     if (gesture.target === "layer") onTransformLayer(gesture.id, patch);
     else onTransformPhoto({ ...(photoTransform ?? { x: gesture.originX, y: gesture.originY, scale: gesture.originScale, rotation: gesture.originRotation }), ...patch });
   };
@@ -132,6 +142,7 @@ export default function InteractiveCanvasOverlay({
   const endGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (gestureRef.current?.pointerId !== event.pointerId) return;
     gestureRef.current = null;
+    setGuides({});
     setGestureActive(false);
   };
 
@@ -178,6 +189,8 @@ export default function InteractiveCanvasOverlay({
           )}
         </div>
       )}
+      {guides.x !== undefined && <div aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-cyan-300" style={{ left: `${guides.x}%` }} />}
+      {guides.y !== undefined && <div aria-hidden className="pointer-events-none absolute inset-x-0 h-px bg-cyan-300" style={{ top: `${guides.y}%` }} />}
       {layers.map((layer) => {
         const values = startLayerValues(layer);
         const isActive = activeLayerId === layer.id;
