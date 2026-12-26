@@ -1270,7 +1270,7 @@ export default function ShortsStudioPage() {
             <div className="mt-4"><SfxLibrary onPick={(f) => void attachSfx(f)} sceneLabel={`"${active.title}" scene`} /></div>
           )}
           {tab === "world" && (
-            <WorldPanel scene={active} index={project.scenes.findIndex((s) => s.id === active.id)} total={project.scenes.length} castIs3D={project.characters.some((c) => c.renderMode === "3d")}
+            <WorldPanel onMake3D={() => applyProject((pr) => ({ ...pr, characters: pr.characters.map((c) => ({ ...c, renderMode: "3d" as const })) }))} scene={active} index={project.scenes.findIndex((s) => s.id === active.id)} total={project.scenes.length} castIs3D={project.characters.some((c) => c.renderMode === "3d")}
               onScene={(p) => patchScene(active.id, p)} onAll={(p) => applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((s) => ({ ...s, ...p })) }))} />
           )}
           {tab === "lyrics" && (

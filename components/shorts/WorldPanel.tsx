@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { PROP_KINDS, SETS, drawSetThumb, type Light3D, type SetId } from "../../lib/shorts/world3d";
 import type { Scene } from "../../lib/shorts/types";
 
-type Props = { scene: Scene; index: number; total: number; onScene: (p: Partial<Scene>) => void; onAll: (p: Partial<Scene>) => void; castIs3D: boolean };
+type Props = { scene: Scene; index: number; total: number; onScene: (p: Partial<Scene>) => void; onAll: (p: Partial<Scene>) => void; castIs3D: boolean; onMake3D: () => void };
 
 const LIGHTS: { id: Light3D; label: string; icon: string }[] = [{ id: "day", label: "Din", icon: "☀️" }, { id: "evening", label: "Shaam", icon: "🌇" }, { id: "night", label: "Raat", icon: "🌙" }];
 const CAMS: { id: Scene["camera"]; label: string }[] = [{ id: "static", label: "Static" }, { id: "push", label: "Push in" }, { id: "pull", label: "Pull out" }, { id: "pan", label: "Pan" }, { id: "orbit", label: "Orbit" }, { id: "crane", label: "Crane up" }];
@@ -21,7 +21,7 @@ const Box = ({ title, children }: { title: string; children: React.ReactNode }) 
   <div className="rounded-2xl border border-white/10 bg-black/20 p-4"><p className="mb-3 text-[11px] font-extrabold tracking-widest text-fuchsia-300">{title}</p>{children}</div>
 );
 
-export default function WorldPanel({ scene, index, total, onScene, onAll, castIs3D }: Props) {
+export default function WorldPanel({ scene, index, total, onScene, onAll, castIs3D, onMake3D }: Props) {
   const on = !!scene.set3d, light = scene.light3d ?? "day";
   const btn = (a: boolean) => `rounded-xl border px-2.5 py-2 text-[11px] font-bold transition ${a ? "border-fuchsia-300 bg-fuchsia-500/20" : "border-white/15 text-zinc-300 hover:bg-white/5"}`;
   const range = "mt-1 w-full accent-fuchsia-500";
@@ -33,6 +33,7 @@ export default function WorldPanel({ scene, index, total, onScene, onAll, castIs
         <p className="text-sm font-bold">🏠 3D Set (scene {index + 1}/{total})</p>
         <p className="mt-1 text-[11px] leading-5 text-zinc-300">Asli 3D kamra ya jagah, jisme characters khade hote hain, chalte hain, aur camera ghoomta hai. Characters ko <b>🧊 Real 3D</b> par rakho (Characters tab) taaki wo set ke andar dikhein.</p>
         {!castIs3D && on && <p className="mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-[11px] text-amber-100">Abhi characters 2D hain, isliye wo set ke upar chipke dikhte hain. Real 3D me wo set ke andar chalenge.</p>}
+        {!castIs3D && on && <button type="button" onClick={onMake3D} className="mt-2 w-full rounded-xl bg-fuchsia-600 px-3 py-2 text-xs font-bold">🧊 Sab characters ko 3D banao</button>}
       </div>
 
       <Box title="SET CHUNO">

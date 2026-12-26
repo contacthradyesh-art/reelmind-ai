@@ -231,6 +231,23 @@ function applyLight(W: World, l: Light3D, indoor: boolean) {
   else { W.amb.color.set(0x8fa0ff); W.amb.intensity = indoor ? 0.55 : 0.35; W.key.color.set(0x9db4ff); W.key.intensity = 1.2; W.rim.color.set(0x5f7bff); W.rim.intensity = 1.4; }
 }
 
+/** Phones get a smaller shadow map so preview and export stay smooth. */
+const lowPower = () => typeof navigator !== "undefined" && (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4);
+
+/** Cinematic finish: a warm or cool tint plus a soft vignette over the 3D frame. */
+function grade(ctx: CanvasRenderingContext2D, l: Light3D) {
+  const { w, h } = DIMS;
+  ctx.save();
+  ctx.globalCompositeOperation = "soft-light";
+  ctx.fillStyle = l === "night" ? "rgba(60,90,200,0.25)" : "rgba(255,170,90,0.22)";
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = "source-over";
+  const v = ctx.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.45, w / 2, h * 0.48, Math.max(w, h) * 0.72);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(8,4,20,0.45)");
+  ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 /* ---------------- main entry ---------------- */
 export type WorldArgs = {
   scene: Scene; t: number; local: number; speaker?: Character; listener?: Character;
@@ -252,7 +269,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, a: WorldArgs): boolean 
   const add = (o: THREE.Object3D) => { W.scene.add(o); added.push(o); };
   if (!W.renderer.shadowMap.enabled) {
     W.renderer.shadowMap.enabled = true; W.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    W.key.castShadow = true; W.key.shadow.mapSize.set(2048, 2048); W.key.shadow.radius = 4; W.key.shadow.bias = -0.001; W.key.shadow.normalBias = 0.04;
+    W.key.castShadow = true; const sm = lowPower() ? 1024 : 2048; W.key.shadow.mapSize.set(sm, sm); W.key.shadow.radius = 4; W.key.shadow.bias = -0.001; W.key.shadow.normalBias = 0.04;
     Object.assign(W.key.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.5, far: 60 }); W.key.shadow.camera.updateProjectionMatrix();
   }
   add(getSet(setId, light));
@@ -297,6 +314,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, a: WorldArgs): boolean 
   for (const o of added.slice(1)) shadows(o); // characters and props cast onto the set
   try { W.renderer.render(W.scene, W.camera); } finally { for (const o of added) W.scene.remove(o); }
   ctx.drawImage(W.renderer.domElement, 0, 0, DIMS.w, DIMS.h);
+  grade(ctx, light);
   return true;
 }
 
