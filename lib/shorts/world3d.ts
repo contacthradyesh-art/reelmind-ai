@@ -12,7 +12,8 @@ import type { Character, Mood, Prop3D, Scene } from "./types";
    true parallax. The result is drawn into the 2D video canvas.
    ===================================================================== */
 
-export type SetId = "stage" | "classroom" | "room" | "lab" | "street" | "park";
+export type SetId = "stage" | "classroom" | "room" | "lab" | "street" | "park" | "library" | "office" | "village" | "fort";
+const OUTDOOR = ["street", "park", "village", "fort"];
 export const SETS: { id: SetId; label: string; icon: string; sky: string }[] = [
   { id: "stage", label: "Studio", icon: "🎤", sky: "#5b3fa8" },
   { id: "classroom", label: "Classroom", icon: "🏫", sky: "#6aa38f" },
@@ -20,6 +21,10 @@ export const SETS: { id: SetId; label: string; icon: string; sky: string }[] = [
   { id: "lab", label: "Science lab", icon: "🧪", sky: "#4aa3c9" },
   { id: "street", label: "City street", icon: "🏙", sky: "#6f86c9" },
   { id: "park", label: "Park", icon: "🌳", sky: "#58b368" },
+  { id: "library", label: "Library", icon: "📚", sky: "#8a5a36" },
+  { id: "office", label: "Office", icon: "💼", sky: "#5f7f9f" },
+  { id: "village", label: "Gaon", icon: "🛖", sky: "#8fd3ff" },
+  { id: "fort", label: "Qila", icon: "🏰", sky: "#d9a066" },
 ];
 export const PROP_KINDS: { id: string; label: string; icon: string }[] = [
   { id: "table", label: "Table", icon: "🪵" }, { id: "chair", label: "Chair", icon: "🪑" }, { id: "plant", label: "Plant", icon: "🪴" },
@@ -104,6 +109,33 @@ function shell(g: THREE.Group, floor: string, wall: string, side: string, ceilin
 function buildSet(id: SetId, light: Light3D): THREE.Group {
   const g = new THREE.Group(); const night = light === "night";
   const skyWin = night ? "#1b2a6b" : light === "evening" ? "#ff9a6b" : "#8fd3ff";
+  const books = ["#d9534f", "#3c6fb0", "#e8b630", "#4aa66a"];
+  if (id === "library") {
+    shell(g, "#8a5f3c", "#e6d3b3", "#d8c29c", "#f3e6cf");
+    for (const x of [-9, -4.5, 4.5, 9]) { g.add(box(3.8, 6.4, 0.5, "#6b4226", x, 3.2, -6.7)); for (let r = 0; r < 4; r++) for (let k = 0; k < 9; k++) g.add(box(0.3, 1.0 + ((k + r) % 3) * 0.12, 0.3, books[(k * 3 + r) % 4], x - 1.6 + k * 0.4, 0.9 + r * 1.5, -6.35)); }
+    g.add(lit(3, 3.6, skyWin, 0, 4.4, -6.93));
+    return g;
+  }
+  if (id === "office") {
+    shell(g, "#8d99a8", "#dfe6ee", "#cbd5e1", "#eef2f7");
+    g.add(lit(12, 4, skyWin, 0, 4.6, -6.93)); for (let i = -3; i <= 3; i++) g.add(box(0.12, 4.2, 0.2, "#64748b", i * 2, 4.6, -6.85, 0.01));
+    for (const x of [-3.2, 3.2]) { g.add(box(3.2, 0.14, 1.4, "#b88a5a", x, 1.5, -4.6)); for (const d of [-1.4, 1.4]) g.add(box(0.12, 1.5, 1.2, "#475569", x + d, 0.75, -4.6)); g.add(box(1.5, 0.9, 0.1, "#1e293b", x, 2.3, -4.8)); }
+    return g;
+  }
+  if (id === "village") {
+    g.add(flat(80, 60, "#c9a46a", 0, 0, 0, -Math.PI / 2));
+    for (const [x, z] of [[-8, -8], [0, -12], [8, -8]]) { g.add(box(4.4, 3, 2.6, "#d99a6c", x, 1.5, z)); const roof = cyl(0.1, 3.7, 2.2, "#b7832f", x, 4.1, z, 0.02, 4); roof.rotation.y = Math.PI / 4; g.add(roof); g.add(box(1, 1.9, 0.1, "#6b4226", x, 0.95, z + 1.35)); }
+    for (const x of [-13, -4, 5, 13]) { g.add(cyl(0.3, 0.45, 3.4, "#7a4a2a", x, 1.7, -10)); g.add(sph(1.8, "#3f9d52", x, 4.6, -10)); }
+    return g;
+  }
+  if (id === "fort") {
+    g.add(flat(80, 60, "#d8b98a", 0, 0, 0, -Math.PI / 2));
+    g.add(box(34, 4.2, 1.2, "#c1784a", 0, 2.1, -10));
+    for (let i = -10; i <= 10; i++) g.add(box(0.9, 0.8, 1.2, "#c1784a", i * 1.6, 4.6, -10));
+    for (const x of [-9, 9]) { g.add(cyl(2, 2.3, 7, "#b26a3f", x, 3.5, -9.6)); g.add(sph(2.1, "#e0a45c", x, 7, -9.6)); }
+    g.add(box(3.4, 3.2, 0.2, "#4a2a18", 0, 1.6, -9.3)); g.add(cyl(0.08, 0.08, 3, "#5a3820", 0, 6.2, -10)); g.add(box(1.6, 0.9, 0.08, "#ff8a1f", 0.85, 7.2, -10));
+    return g;
+  }
   if (id === "stage") {
     g.add(flat(60, 60, "#2a2058", 0, 0, 0, -Math.PI / 2));
     g.add(flat(60, 30, "#4b3a96", 0, 10, -9));
@@ -219,7 +251,7 @@ function realistic(root: THREE.Object3D, wood = false) {
     m.material = n;
   });
 }
-const getSet = (id: SetId, l: Light3D) => { const k = `${id}|${l}`; let g = setCache.get(k); if (!g) { g = buildSet(id, l); dress(g, id, l === "night"); realistic(g, id === "classroom" || id === "room"); shadows(g); setCache.set(k, g); } return g; };
+const getSet = (id: SetId, l: Light3D) => { const k = `${id}|${l}`; let g = setCache.get(k); if (!g) { g = buildSet(id, l); dress(g, id, l === "night"); realistic(g, id === "classroom" || id === "room" || id === "library"); shadows(g); setCache.set(k, g); } return g; };
 
 /* ---------------- lighting ---------------- */
 function applyLight(W: World, l: Light3D, indoor: boolean) {
@@ -261,7 +293,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, a: WorldArgs): boolean 
   const sc = a.scene, setId = (sc.set3d as SetId) || "stage", light = sc.light3d ?? "day";
   const q = Math.max(ctx.getTransform().a, 0.667), pw = Math.round(DIMS.w * q), ph = Math.round(DIMS.h * q);
   if (W.W !== pw || W.H !== ph) { W.renderer.setSize(pw, ph, false); W.W = pw; W.H = ph; }
-  const portrait = DIMS.h > DIMS.w, indoor = setId !== "street" && setId !== "park";
+  const portrait = DIMS.h > DIMS.w, indoor = !OUTDOOR.includes(setId);
   applyLight(W, light, indoor);
 
   // scene graph: set + props + characters
@@ -322,7 +354,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, a: WorldArgs): boolean 
 export function drawSetThumb(ctx: CanvasRenderingContext2D, set: SetId, light: Light3D, w: number, h: number): boolean {
   const W = getWorld(); if (!W) return false;
   const pw = 360, ph = 480; if (W.W !== pw || W.H !== ph) { W.renderer.setSize(pw, ph, false); W.W = pw; W.H = ph; }
-  const indoor = set !== "street" && set !== "park"; applyLight(W, light, indoor);
+  const indoor = !OUTDOOR.includes(set); applyLight(W, light, indoor);
   const g = getSet(set, light); W.scene.add(g);
   W.camera.clearViewOffset(); W.camera.fov = 40; W.camera.aspect = pw / ph; W.camera.position.set(0, 3.2, 14); W.camera.lookAt(0, 2.2, 0); W.camera.updateProjectionMatrix();
   try { W.renderer.render(W.scene, W.camera); } finally { W.scene.remove(g); }
@@ -336,6 +368,8 @@ export function pickSetForTopic(topic: string): SetId {
   if (/exam|study|padh|school|class|teacher|itihas|history|vidyarthi|syllabus|pariksha|gk\b/.test(t)) return "classroom";
   if (/science|vigyan|lab|chemistry|physics|experiment|space|brain|dimaag|sapne|dream|body/.test(t)) return "lab";
   if (/family|parivar|ghar|home|maa|papa|love|pyaar|dost|friend|emotion|sad|zindagi/.test(t)) return "room";
+  if (/itihas|history|maurya|gupta|mughal|king|raja|empire|qila|fort|इतिहास|राजा|साम्राज्य/.test(t)) return "fort";
+  if (/village|gaon|farm|kisan|गाँव|गांव|किसान/.test(t)) return "village";
   if (/business|paisa|money|job|naukri|city|sheher|startup|market|road|travel|safar/.test(t)) return "street";
   if (/nature|motivat|josh|himmat|sunrise|subah|health|yoga|walk|prakriti|jungle|garden/.test(t)) return "park";
   return "stage";

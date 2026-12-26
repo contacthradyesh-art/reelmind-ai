@@ -23,6 +23,7 @@ const bunting = (g: THREE.Group, y: number, z: number) => { for (let i = -9; i <
 const skirting = (g: THREE.Group, c: string) => { B(g, 30, 0.35, 0.12, c, 0, 0.18, -6.9); B(g, 30, 0.14, 0.12, c, 0, 8.9, -6.9); };
 
 export function dress(g: THREE.Group, id: string, night: boolean) {
+  if (["library", "office", "village", "fort"].includes(id)) return;
   if (id === "classroom") {
     skirting(g, "#8a5a36"); bunting(g, 8.4, -6.6); frame(g, -2.7, 6.9, 1.5, 1.2, "#4aa66a"); frame(g, 0, 7, 2.2, 1.3, "#3c6fb0"); frame(g, 2.7, 6.9, 1.5, 1.2, "#e8793a");
     B(g, 2.2, 0.14, 1.1, "#a8703b", 2.6, 1.6, -4.4); B(g, 2, 1.5, 0.9, "#8a5a36", 2.6, 0.75, -4.4); S(g, 0.42, "#3c8fd9", 2.2, 2.2, -4.4); for (let i = 0; i < 3; i++) B(g, 0.8, 0.16, 0.6, COL[i], 3.1, 1.75 + i * 0.17, -4.4);

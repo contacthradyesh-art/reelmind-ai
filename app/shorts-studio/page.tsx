@@ -1198,6 +1198,9 @@ export default function ShortsStudioPage() {
                 <button type="button" onClick={() => applyProject((pr) => ({ ...pr, scenes: smartAct(pr.scenes) }))} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold">✨ Smart Acting: sab scenes</button>
                 <p className="text-[11px] text-zinc-300">Dialogue padhkar expression, pose aur camera set hota hai. Pasand na aaye to Undo (↶) dabao.</p>
                 <div className="grid grid-cols-2 gap-2">
+                  {([["sitting", "🪑 Sabko bithao"], ["idle", "🧍 Sabko khada karo"]] as const).map(([pose, label]) => <button key={pose} type="button" onClick={() => applyProject((pr) => ({ ...pr, characters: pr.characters.map((c) => ({ ...c, renderMode: "3d" as const })), scenes: pr.scenes.map((s) => ({ ...s, set3d: s.set3d || "classroom", pose3d: pose, listenerPose3d: pose, walk: undefined })) }))} className="rounded-xl border border-white/15 px-2 py-2 text-xs font-bold hover:bg-white/5">{label}</button>)}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   {(["3d", "cartoon"] as const).map((m) => <button key={m} type="button" onClick={() => applyProject((pr) => ({ ...pr, characters: pr.characters.map((c) => ({ ...c, renderMode: m })) }))} className="rounded-xl border border-white/15 px-2 py-2 text-xs font-bold hover:bg-white/5">{m === "3d" ? "🧊 Sab 3D" : "🎨 Sab 2D"}</button>)}
                 </div>
               </div>
