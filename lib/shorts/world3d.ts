@@ -114,18 +114,32 @@ function buildSet(id: SetId, light: Light3D): THREE.Group {
     shell(g, "#8a5f3c", "#e6d3b3", "#d8c29c", "#f3e6cf");
     for (const x of [-9, -4.5, 4.5, 9]) { g.add(box(3.8, 6.4, 0.5, "#6b4226", x, 3.2, -6.7)); for (let r = 0; r < 4; r++) for (let k = 0; k < 9; k++) g.add(box(0.3, 1.0 + ((k + r) % 3) * 0.12, 0.3, books[(k * 3 + r) % 4], x - 1.6 + k * 0.4, 0.9 + r * 1.5, -6.35)); }
     g.add(lit(3, 3.6, skyWin, 0, 4.4, -6.93));
+    g.add(cyl(3.6, 3.6, 0.05, "#9c3f4f", 0, 0.04, 0, 0, 48));
+    g.add(box(2.6, 0.14, 1.2, "#8a5a36", 0, 1.3, -5)); for (const x of [-1.1, 1.1]) g.add(box(0.14, 1.3, 1, "#6b4226", x, 0.65, -5));
+    for (let i = 0; i < 4; i++) g.add(box(0.9 - i * 0.1, 0.16, 0.6, books[i], -0.5, 1.46 + i * 0.16, -5));
+    g.add(sph(0.38, "#3c8fd9", 0.7, 1.75, -5));
+    g.add(box(2.4, 0.12, 0.2, "#6b4226", 0, 6.35, -6.8)); g.add(box(0.1, 3.6, 0.2, "#6b4226", 0, 4.4, -6.85));
+    for (const x of [-2.4, 2.4]) g.add(lit(0.45, 0.55, "#ffe2a0", x, 5.4, -6.8));
     return g;
   }
   if (id === "office") {
     shell(g, "#8d99a8", "#dfe6ee", "#cbd5e1", "#eef2f7");
     g.add(lit(12, 4, skyWin, 0, 4.6, -6.93)); for (let i = -3; i <= 3; i++) g.add(box(0.12, 4.2, 0.2, "#64748b", i * 2, 4.6, -6.85, 0.01));
     for (const x of [-3.2, 3.2]) { g.add(box(3.2, 0.14, 1.4, "#b88a5a", x, 1.5, -4.6)); for (const d of [-1.4, 1.4]) g.add(box(0.12, 1.5, 1.2, "#475569", x + d, 0.75, -4.6)); g.add(box(1.5, 0.9, 0.1, "#1e293b", x, 2.3, -4.8)); }
+    for (let i = 0; i < 9; i++) { const h = 0.7 + ((i * 5) % 7) * 0.3; g.add(lit(0.9, h, "#5f7f9f", -5.2 + i * 1.3, 2.6 + h / 2, -6.91)); }
+    g.add(box(3.4, 0.9, 0.12, "#1e3a5f", 0, 7.2, -6.8)); g.add(lit(2.8, 0.14, "#7df3ff", 0, 7.2, -6.7));
+    for (const x of [-3.3, 3.3]) { g.add(cyl(0.45, 0.32, 0.7, "#b5651d", x, 0.35, -6)); g.add(sph(0.65, "#3fa35a", x, 1.25, -6)); }
     return g;
   }
   if (id === "village") {
     g.add(flat(80, 60, "#c9a46a", 0, 0, 0, -Math.PI / 2));
     for (const [x, z] of [[-8, -8], [0, -12], [8, -8]]) { g.add(box(4.4, 3, 2.6, "#d99a6c", x, 1.5, z)); const roof = cyl(0.1, 3.7, 2.2, "#b7832f", x, 4.1, z, 0.02, 4); roof.rotation.y = Math.PI / 4; g.add(roof); g.add(box(1, 1.9, 0.1, "#6b4226", x, 0.95, z + 1.35)); }
     for (const x of [-13, -4, 5, 13]) { g.add(cyl(0.3, 0.45, 3.4, "#7a4a2a", x, 1.7, -10)); g.add(sph(1.8, "#3f9d52", x, 4.6, -10)); }
+    g.add(cyl(1.1, 1.1, 0.9, "#a8603f", 3.4, 0.45, -6)); for (const x of [2.4, 4.4]) g.add(box(0.14, 2.6, 0.14, "#6b4226", x, 1.3, -6)); g.add(box(2.3, 0.14, 0.14, "#6b4226", 3.4, 2.6, -6));
+    for (const x of [-3.6, -3, -2.4]) g.add(sph(0.36, "#b5562b", x, 0.36, -5.4));
+    g.add(sph(0.9, "#ffd23f", -3.4, 8.2, -14));
+    for (let i = -8; i <= 8; i++) g.add(box(0.14, 0.9, 0.14, "#8a5a36", i * 0.7, 0.45, -7.2)); g.add(box(11.4, 0.1, 0.1, "#8a5a36", 0, 0.7, -7.2));
+    for (const x of [-8, 0, 8]) g.add(box(0.8, 0.8, 0.1, "#4a2a18", x + 1.4, 1.8, x ? -6.65 : -10.65));
     return g;
   }
   if (id === "fort") {
@@ -134,6 +148,10 @@ function buildSet(id: SetId, light: Light3D): THREE.Group {
     for (let i = -10; i <= 10; i++) g.add(box(0.9, 0.8, 1.2, "#c1784a", i * 1.6, 4.6, -10));
     for (const x of [-9, 9]) { g.add(cyl(2, 2.3, 7, "#b26a3f", x, 3.5, -9.6)); g.add(sph(2.1, "#e0a45c", x, 7, -9.6)); }
     g.add(box(3.4, 3.2, 0.2, "#4a2a18", 0, 1.6, -9.3)); g.add(cyl(0.08, 0.08, 3, "#5a3820", 0, 6.2, -10)); g.add(box(1.6, 0.9, 0.08, "#ff8a1f", 0.85, 7.2, -10));
+    for (let r = 0; r < 4; r++) for (let i = -8; i <= 8; i++) { const x = i * 1.8 + (r % 2) * 0.9; if (Math.abs(x) > 2.4 || r > 2) g.add(box(1.5, 0.08, 0.05, "#9c5a34", x, 0.7 + r, -9.36)); }
+    const arch = cyl(1.7, 1.7, 0.2, "#4a2a18", 0, 3.2, -9.3, 0, 32); arch.rotation.x = Math.PI / 2; g.add(arch);
+    for (const x of [-3, 3]) { g.add(box(1.1, 2.2, 0.08, "#8f1d2c", x, 2.6, -9.3)); g.add(sph(0.22, "#ffd23f", x, 2.8, -9.2)); }
+    for (let i = -5; i <= 5; i++) g.add(box(1.3, 0.04, 1.3, "#c39a6b", i % 2 ? 0.7 : -0.7, 0.03, i * 1.4 - 2));
     return g;
   }
   if (id === "stage") {
