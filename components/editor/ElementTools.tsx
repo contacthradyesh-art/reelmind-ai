@@ -1,7 +1,7 @@
 "use client";
 /* Canva-style basics: shapes, pictures as movable layers, and quick actions for the selected item. */
 export type Shape = "rect" | "pill" | "circle" | "triangle" | "star" | "line";
-export type ElementPatch = { shape?: Shape; src?: string; w?: number; h?: number; color?: string; filter?: string };
+export type ElementPatch = { shape?: Shape; src?: string; w?: number; h?: number; color?: string; filter?: string; effect?: string; gradient?: string; badge?: string };
 const SHAPES: { id: Shape; label: string; icon: string; w: number; h: number }[] = [
   { id: "rect", label: "Box", icon: "■", w: 500, h: 300 }, { id: "pill", label: "Button", icon: "▬", w: 560, h: 150 },
   { id: "circle", label: "Gola", icon: "●", w: 360, h: 360 }, { id: "triangle", label: "Tikon", icon: "▲", w: 360, h: 320 },
@@ -67,13 +67,65 @@ export function ElementsPanel({ onAdd, onError, onBackground, onKit }: { onAdd: 
 
 const FILTERS = [["", "Filter: koi nahi"], ["grayscale(1)", "Black & white"], ["sepia(0.8)", "Purana"], ["brightness(1.25)", "Ujla"], ["contrast(1.3) saturate(1.3)", "Gehra"], ["blur(6px)", "Dhundhla"]];
 
-export function LayerBar({ opacity, canDelete, onAction, onOpacity, filter, onFilter }: { filter?: string; onFilter?: (v: string) => void; opacity: number; canDelete: boolean; onAction: (a: "copy" | "delete" | "front" | "back" | "centerX" | "centerY") => void; onOpacity: (v: number) => void }) {
-  const items = [["copy", "⧉ Copy"], ["front", "↑ Aage"], ["back", "↓ Peeche"], ["centerX", "↔ Beech"], ["centerY", "↕ Beech"], ["delete", "🗑 Hatao"]] as const;
+export type BarAction = "clip" | "paste" | "delete" | "copy" | "front" | "back" | "undo" | "redo" | "left" | "centerX" | "right" | "top" | "centerY" | "bottom";
+const btn = "shrink-0 rounded-xl border border-violet-400/25 bg-white/[.03] px-3 py-2 font-bold hover:bg-violet-500/20 disabled:opacity-40";
+const sel = "shrink-0 rounded-xl border border-violet-400/25 bg-[#120a24] px-2 py-2 font-bold";
+
+export function LayerBar({ opacity, canDelete, canPaste, onAction, onOpacity, filter, onFilter, layers, activeId, onSelect }: {
+  opacity: number; canDelete: boolean; canPaste: boolean; onAction: (a: BarAction) => void; onOpacity: (v: number) => void; filter?: string; onFilter?: (v: string) => void;
+  layers: { id: string; text: string; shape?: string; src?: string }[]; activeId: string; onSelect: (id: string) => void;
+}) {
+  const items = [["clip", "⧉ Copy"], ["paste", "📋 Paste"], ["delete", "🗑 Delete"], ["undo", "↶ Undo"], ["redo", "↷ Redo"], ["front", "↑ Aage"], ["back", "↓ Peeche"]] as const;
   return (
-    <div role="toolbar" aria-label="Chuni hui cheez" className="flex items-center gap-1.5 overflow-x-auto px-2 py-1.5 text-[11px]">
-      {items.map(([id, label]) => <button key={id} type="button" disabled={id === "delete" && !canDelete} onClick={() => onAction(id)} className="shrink-0 rounded-lg border border-white/10 px-2.5 py-1.5 font-bold hover:bg-white/10 disabled:opacity-40">{label}</button>)}
-      {onFilter && <select aria-label="Photo filter" value={filter ?? ""} onChange={(e) => onFilter(e.target.value)} className="shrink-0 rounded-lg border border-white/10 bg-zinc-900 px-2 py-1.5">{FILTERS.map(([v, l]) => <option key={l} value={v}>{l}</option>)}</select>}
+    <div role="toolbar" aria-label="Editing tools" className="flex items-center gap-1.5 overflow-x-auto px-2 py-2 text-[11px]">
+      {items.map(([id, label]) => <button key={id} type="button" disabled={(id === "delete" && !canDelete) || (id === "paste" && !canPaste)} onClick={() => onAction(id)} className={btn}>{label}</button>)}
+      <select aria-label="Align" value="" onChange={(e) => onAction(e.target.value as BarAction)} className={sel}>
+        <option value="" disabled>Align</option><option value="left">Baayen</option><option value="centerX">Beech (aada)</option><option value="right">Daayen</option><option value="top">Upar</option><option value="centerY">Beech (khada)</option><option value="bottom">Neeche</option>
+      </select>
+      <select aria-label="Layers" value={activeId} onChange={(e) => onSelect(e.target.value)} className={`${sel} max-w-36`}>
+        {[...layers].reverse().map((l) => <option key={l.id} value={l.id}>{l.src ? "Photo" : l.shape ? `Shape: ${l.shape}` : l.text.slice(0, 18) || "Khaali text"}</option>)}
+      </select>
+      {onFilter && <select aria-label="Photo filter" value={filter ?? ""} onChange={(e) => onFilter(e.target.value)} className={sel}>{FILTERS.map(([v, l]) => <option key={l} value={v}>{l}</option>)}</select>}
       <label className="flex shrink-0 items-center gap-1 text-zinc-400">Halka<input aria-label="Transparency" type="range" min={0.1} max={1} step={0.05} value={opacity} onChange={(e) => onOpacity(Number(e.target.value))} className="w-20" /></label>
     </div>
   );
+}
+
+const GRADIENTS = ["#7c3aed,#ec4899", "#f59e0b,#ef4444", "#22d3ee,#6366f1", "#fde047,#f97316", "#34d399,#06b6d4"];
+type Style = { effect?: string; gradient?: string; badge?: string; outlineWidth?: number; outlineColor?: string };
+
+export function StylePanel({ value, onChange }: { value: Style; onChange: (p: Style) => void }) {
+  const tile = (on: boolean) => `rounded-xl border min-w-0 py-2 text-center !text-[10px] font-bold ${on ? "border-fuchsia-400 bg-violet-600/40" : "border-violet-400/25 hover:bg-white/5"}`;
+  const effects = [["glow", "Glow"], ["shadow", "Shadow"], ["stroke", "Stroke"], ["neon", "Neon"]] as const;
+  return (
+    <div className="mb-5 space-y-3 rounded-2xl border border-violet-400/25 bg-violet-950/30 p-3">
+      <p className="text-xs font-bold">✨ Text style</p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {effects.map(([id, label]) => { const on = id === "stroke" ? !!value.outlineWidth : value.effect === id; return <button key={id} type="button" aria-pressed={on} className={tile(on)} onClick={() => onChange(id === "stroke" ? { outlineWidth: on ? 0 : 10, outlineColor: "#3b0764" } : { effect: on ? "" : id })}>{label}</button>; })}
+      </div>
+      <p className="text-[11px] text-zinc-400">Gradient</p>
+      <div className="grid grid-cols-6 gap-1.5">
+        <button type="button" className={tile(!value.gradient)} onClick={() => onChange({ gradient: "" })}>✕</button>
+        {GRADIENTS.map((g) => <button key={g} type="button" aria-label={`Gradient ${g}`} onClick={() => onChange({ gradient: g })} style={{ background: `linear-gradient(90deg, ${g})` }} className={`h-9 rounded-xl border-2 ${value.gradient === g ? "border-white" : "border-transparent"}`} />)}
+      </div>
+      <p className="text-[11px] text-zinc-400">Badge</p>
+      <div className="grid grid-cols-5 gap-1.5">
+        {["", "👑", "⭐", "🔥", "💎"].map((b) => <button key={b} type="button" className={tile((value.badge ?? "") === b)} onClick={() => onChange({ badge: b })}>{b || "✕"}</button>)}
+      </div>
+    </div>
+  );
+}
+
+/** Applies gradient, glow, shadow, neon and badge before the normal text drawing. */
+export function styleText(ctx: CanvasRenderingContext2D, el: Style & { color: string; text: string }, size: number) {
+  const lines = el.text.split("\n"), w = Math.max(...lines.map((l) => ctx.measureText(l).width)), h = lines.length * size * 1.08;
+  if (el.badge) {
+    ctx.save(); ctx.shadowBlur = 0; ctx.beginPath(); ctx.roundRect(-w / 2 - size * 1.5, -h / 2 - size * 0.15, w + size * 2, h + size * 0.3, size * 0.7);
+    ctx.fillStyle = "rgba(20,8,36,.82)"; ctx.fill(); ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = size * 0.07; ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.fillText(el.badge, -w / 2 - size * 0.7, 0); ctx.restore();
+  }
+  if (el.gradient) { const [a, b] = el.gradient.split(","), g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0); g.addColorStop(0, a); g.addColorStop(1, b); ctx.fillStyle = g; }
+  if (el.effect === "glow") { ctx.shadowColor = "#d946ef"; ctx.shadowBlur = size * 0.6; }
+  if (el.effect === "shadow") { ctx.shadowColor = "rgba(0,0,0,.65)"; ctx.shadowBlur = size * 0.12; ctx.shadowOffsetX = ctx.shadowOffsetY = size * 0.09; }
+  if (el.effect === "neon") { ctx.shadowColor = el.color; ctx.shadowBlur = size * 0.9; ctx.fillStyle = "#ffffff"; }
 }

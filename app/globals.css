@@ -254,3 +254,11 @@ button:not(:disabled):active { transform:scale(.985); }
 .studio .field { background:#101015;border-color:#30303b; }
 .studio .workspace { background:#0a0a0e;background-image:none;border:0;padding-block:12px; }
 .studio button:focus-visible { outline:2px solid #c4b5fd;outline-offset:2px; }
+
+/* Design Studio: purple glass look */
+.editor-shell { background:radial-gradient(circle at 50% 30%,#1d0b3a 0,#0b0716 55%,#07050f 100%) !important; }
+.editor-topbar,.editor-left,.editor-properties { background:rgba(19,11,36,.92) !important;border-color:rgba(167,139,250,.22) !important; }
+.editor-shell .editor-export { background:linear-gradient(90deg,#7c3aed,#c026d3) !important;border-color:#c084fc !important;color:#fff;box-shadow:0 0 18px rgba(168,85,247,.45); }
+.editor-shell .editor-secondary { border:1px solid rgba(167,139,250,.3);border-radius:12px; }
+.editor-shell .editor-rail-btn[aria-pressed="true"],.editor-shell .editor-rail-btn.active { background:linear-gradient(160deg,#4c1d95,#2e1065) !important;box-shadow:inset 0 0 0 1px #8b5cf6;color:#fff;border-radius:14px; }
+.editor-shell .stage-canvas-area canvas { border-radius:14px;box-shadow:0 0 0 2px #a21caf,0 0 42px rgba(192,38,211,.35); }

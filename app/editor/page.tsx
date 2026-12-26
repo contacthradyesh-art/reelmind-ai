@@ -22,7 +22,7 @@ import {
   type SavedEditorProjectSummary,
   type StoredEditorProject
 } from "@/lib/editor/project-storage";
-import { drawElement, ElementsPanel, LayerBar, type ElementPatch, type Kit } from "@/components/editor/ElementTools";
+import { drawElement, ElementsPanel, LayerBar, StylePanel, styleText, type BarAction, type ElementPatch, type Kit } from "@/components/editor/ElementTools";
 
 type AnimationName = "fade" | "slide" | "pop" | "bounce" | "float" | "spin" | "shake" | "pulse";
 type AspectRatio = "9:16" | "4:5" | "1:1" | "3:4" | "2:3" | "3:2" | "16:9";
@@ -392,7 +392,9 @@ export default function EditorPage() {
       ctx.font = `900 ${size}px "${layer.fontFamily}"`;
       ctx.shadowColor = "rgba(0,0,0,.24)"; ctx.shadowBlur = width / 70;
       const lines = layer.text.split("\n"); const lineHeight = size * 1.08;
-      lines.forEach((line, index) => { const lineY = (index - (lines.length - 1) / 2) * lineHeight; if (layer.backgroundColor && layer.backgroundColor !== "transparent") { const metrics = ctx.measureText(line); ctx.fillStyle = layer.backgroundColor; ctx.fillRect(-metrics.width / 2 - size * 0.16, lineY - lineHeight * 0.43, metrics.width + size * 0.32, lineHeight * 0.86); ctx.fillStyle = layer.color; } if (layer.outlineWidth > 0) { ctx.lineJoin = "round"; ctx.strokeStyle = layer.outlineColor; ctx.lineWidth = layer.outlineWidth * (width / 1080); ctx.strokeText(line, 0, lineY, width * 0.88); } ctx.fillText(line, 0, lineY, width * 0.88); });
+      styleText(ctx, layer, size);
+      const paint = ctx.fillStyle;
+      lines.forEach((line, index) => { const lineY = (index - (lines.length - 1) / 2) * lineHeight; if (layer.backgroundColor && layer.backgroundColor !== "transparent") { const metrics = ctx.measureText(line); ctx.fillStyle = layer.backgroundColor; ctx.fillRect(-metrics.width / 2 - size * 0.16, lineY - lineHeight * 0.43, metrics.width + size * 0.32, lineHeight * 0.86); ctx.fillStyle = paint; } if (layer.outlineWidth > 0) { ctx.lineJoin = "round"; ctx.strokeStyle = layer.outlineColor; ctx.lineWidth = layer.outlineWidth * (width / 1080); ctx.strokeText(line, 0, lineY, width * 0.88); } ctx.fillText(line, 0, lineY, width * 0.88); });
       ctx.restore();
     });
   }, [fillBackground, loadPhoto, imageTick]);
@@ -565,8 +567,20 @@ export default function EditorPage() {
     patchScene({ background: kit.background, layers, photoUrl: undefined, photoName: undefined });
     setActiveLayerId(layers[layers.length - 1].id); setStatus(`${kit.name} design lag gaya. Kisi bhi text par tap karke badlo.`);
   };
-  const layerAction = (action: "copy" | "delete" | "front" | "back" | "centerX" | "centerY") => {
+  const clipboard = useRef<TextLayer | null>(null);
+  const [canPaste, setCanPaste] = useState(false);
+  const layerAction = (action: BarAction) => {
+    if (action === "undo") return undo();
+    if (action === "redo") return redo();
+    if (action === "paste") {
+      if (!clipboard.current) return;
+      const pasted = { ...clipboard.current, id: `paste-${Date.now()}`, y: Math.min(95, clipboard.current.y + 5) };
+      patchScene({ layers: [...activeScene.layers, pasted] }); setActiveLayerId(pasted.id); return;
+    }
     if (!activeLayer) return;
+    if (action === "clip") { clipboard.current = { ...activeLayer }; setCanPaste(true); setStatus("Copy ho gaya. Kisi bhi page par Paste dabao."); return; }
+    if (action === "left" || action === "right") return patchLayer({ x: action === "left" ? 22 : 78 });
+    if (action === "top" || action === "bottom") return patchLayer({ y: action === "top" ? 12 : 88 });
     if (action === "centerX") return patchLayer({ x: 50 });
     if (action === "centerY") return patchLayer({ y: 50 });
     const rest = activeScene.layers.filter((l) => l.id !== activeLayer.id);
@@ -876,13 +890,14 @@ export default function EditorPage() {
 
         <section className="editor-stage">
           <div className="stage-toolbar"><div><span className="text-xs font-bold text-zinc-300">Preview</span><span className="ml-2 text-[10px] text-zinc-600">{dimensions.width} × {dimensions.height}</span></div><div className="flex items-center gap-2"><select aria-label="Canvas ratio" value={aspect} onChange={(e) => { remember(); setAspect(e.target.value as AspectRatio); }} className="editor-select sm:hidden">{aspectOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><span className="hidden rounded-md bg-white/5 px-2 py-1 text-[10px] text-zinc-500 sm:inline">{aspect}</span><button onClick={exportCurrentDesign} className="editor-play">↓ PNG</button><button onClick={playPreview} disabled={isExporting} className="editor-play">{isPlaying ? "Ⅱ Pause" : "▶ Play"}</button></div></div>
-          {activeLayer && <LayerBar opacity={activeLayer.opacity ?? 1} canDelete={activeScene.layers.length > 1} onAction={layerAction} onOpacity={(opacity) => patchLayer({ opacity })} filter={activeLayer.filter} onFilter={activeLayer.src ? (filter) => patchLayer({ filter }) : undefined} />}
+          {activeLayer && <LayerBar opacity={activeLayer.opacity ?? 1} canDelete={activeScene.layers.length > 1} onAction={layerAction} canPaste={canPaste} layers={activeScene.layers} activeId={activeLayer.id} onSelect={setActiveLayerId} onOpacity={(opacity) => patchLayer({ opacity })} filter={activeLayer.filter} onFilter={activeLayer.src ? (filter) => patchLayer({ filter }) : undefined} />}
           <div className="stage-canvas-area"><div className="stage-glow" /><div className="stage-canvas-wrap relative" style={canvasStyle}><canvas ref={canvasRef} width={dimensions.width} height={dimensions.height} className="h-full w-full rounded-lg object-contain" aria-label="Design canvas preview" /><InteractiveCanvasOverlay layers={activeScene.layers} canvasWidth={dimensions.width} canvasHeight={dimensions.height} activeLayerId={selectedTarget === "photo" ? "__photo__" : activeLayerId} photoName={activeScene.photoName} photoSide={activeScene.photoSide} photoTransform={{ x: activeScene.photoX ?? (activeScene.photoSide === "left" ? 30 : 70), y: activeScene.photoY ?? 50, scale: activeScene.photoScale ?? 1, rotation: activeScene.photoRotation ?? 0 }} onSelectLayer={(id) => { setSelectedTarget("layer"); setActiveLayerId(id); }} onTransformLayer={(id, patch) => { setScenes((items) => items.map((scene) => scene.id !== activeSceneId ? scene : { ...scene, layers: scene.layers.map((layer) => layer.id === id ? { ...layer, ...patch } : layer) })); setDownloadUrl(""); }} onSelectPhoto={() => setSelectedTarget("photo")} onGestureStart={remember} onTransformPhoto={(patch) => { setSelectedTarget("photo"); setScenes((items) => items.map((scene) => scene.id === activeSceneId ? { ...scene, photoX: patch.x, photoY: patch.y, photoScale: patch.scale, photoRotation: patch.rotation } : scene)); setDownloadUrl(""); }} disabled={isPlaying || isExporting} /></div></div>
           <div className="stage-footnote"><span>Preview</span><span>Select text or photo to edit · drag to move</span></div>
         </section>
 
         <aside className={`editor-properties ${mobilePanelOpen && panel === "Properties" ? "mobile-properties-open" : ""}`}>
           <div className="mb-5"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-fuchsia-300">Inspector</p><h2 className="mt-1 text-base font-bold">Properties</h2></div>
+          {activeLayer && !activeLayer.shape && !activeLayer.src && <StylePanel value={activeLayer} onChange={patchLayer} />}
           <div className="space-y-5">
             <div><label className="label">What are you editing?</label><select className="editor-select w-full" value={activeLayer.id} onChange={(e) => setActiveLayerId(e.target.value)}>{activeScene.layers.map((layer) => <option key={layer.id} value={layer.id}>{layer.text || "Text layer"}</option>)}</select></div>
             <div><label className="label" htmlFor="layerText">Text content</label><textarea id="layerText" className="editor-input min-h-20 resize-y" value={activeLayer.text} onChange={(e) => patchLayer({ text: e.target.value })} /></div>
