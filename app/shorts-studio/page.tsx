@@ -1,5 +1,6 @@
 "use client";
 
+import { smartAct } from "../../lib/shorts/smart";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import StudioSwitcher from "../../components/StudioSwitcher";
@@ -1192,6 +1193,14 @@ export default function ShortsStudioPage() {
 
           {tab === "characters" && selectedCharacter && (
             <div className="grid gap-4">
+              <div className="space-y-2 rounded-2xl border border-fuchsia-400/30 bg-fuchsia-500/10 p-3">
+                <p className="text-sm font-bold">⚡ Ek tap me</p>
+                <button type="button" onClick={() => applyProject((pr) => ({ ...pr, scenes: smartAct(pr.scenes) }))} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold">✨ Smart Acting: sab scenes</button>
+                <p className="text-[11px] text-zinc-300">Dialogue padhkar expression, pose aur camera set hota hai. Pasand na aaye to Undo (↶) dabao.</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["3d", "cartoon"] as const).map((m) => <button key={m} type="button" onClick={() => applyProject((pr) => ({ ...pr, characters: pr.characters.map((c) => ({ ...c, renderMode: m })) }))} className="rounded-xl border border-white/15 px-2 py-2 text-xs font-bold hover:bg-white/5">{m === "3d" ? "🧊 Sab 3D" : "🎨 Sab 2D"}</button>)}
+                </div>
+              </div>
               <aside className="space-y-3 rounded-2xl border border-white/10 bg-black/20 p-3">
                 <div><p className="text-[10px] font-bold tracking-widest text-zinc-400">SAVED CHARACTERS</p><p className="mt-1 text-sm font-bold">Your Cast ({project.characters.length}/24)</p></div>
                 <button onClick={() => addChar()} disabled={project.characters.length>=24} className="gradient-button w-full rounded-xl px-3 py-2.5 text-xs font-bold disabled:opacity-40">＋ Create New Character</button>
