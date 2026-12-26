@@ -119,3 +119,6 @@ Phase 2 wired: 3D Set panel, SFX library, auto-video me 3D set/camera/transition
 - Phase 3 shuru: Characters tab me GLB/FBX model + animation import (lib/shorts/model3d.ts, IndexedDB "reelmind-models"). Project backup me model files shaamil NAHI. Draco GLB support nahi.
 
 - YouTube kit (Export tab): title/description/tags (/api/youtube, offline fallback), 16:9 chapters, thumbnail JPG download. Baaki: YouTube par direct upload (Google OAuth), Meshy.
+
+## Update 26 Dec 2026
+3D sets ab realistic PBR materials, environment light, fog, soft shadows; wood floor sirf classroom/living room me. typecheck/build pass, 6 sets headless check. Baaki: asli phone par performance aur export test.

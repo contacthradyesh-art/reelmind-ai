@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { dress } from "./dressing";
 import { animate, at, getRig, grp, part, toon, type Pose3D, type PoseState } from "./char3d";
 import { DIMS } from "./canvas";
@@ -41,7 +42,11 @@ function getWorld(): World | null {
     if (typeof document === "undefined") { world = null; return world; }
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: false });
     renderer.setPixelRatio(1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
     const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; pmrem.dispose();
+    scene.environmentIntensity = 0.45;
     const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 120);
     const amb = new THREE.AmbientLight(0xffffff, 1.2); scene.add(amb);
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-4, 8, 8); scene.add(key);
@@ -190,14 +195,40 @@ function buildProp(kind: string): THREE.Group {
 
 const setCache = new Map<string, THREE.Group>(); const propCache = new Map<string, THREE.Group>();
 const shadows = (o: THREE.Object3D) => o.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-const getSet = (id: SetId, l: Light3D) => { const k = `${id}|${l}`; let g = setCache.get(k); if (!g) { g = buildSet(id, l); dress(g, id, l === "night"); shadows(g); setCache.set(k, g); } return g; };
+/** Swaps the flat cartoon shading of sets and props for physically based materials, with grain on floors. */
+const pbr = new Map<string, THREE.MeshStandardMaterial>();
+let grain: THREE.CanvasTexture | null = null;
+function grainTex() {
+  if (grain) return grain;
+  const c = document.createElement("canvas"); c.width = c.height = 512; const x = c.getContext("2d")!;
+  x.fillStyle = "#fff"; x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 16; i++) { x.fillStyle = `rgba(0,0,0,${0.02 + ((i * 7) % 5) * 0.02})`; x.fillRect(i * 32, 0, 32, 512); x.fillStyle = "rgba(0,0,0,0.25)"; x.fillRect(i * 32, 0, 1, 512); x.fillRect(i * 32, (i * 197) % 512, 32, 1); }
+  grain = new THREE.CanvasTexture(c); grain.colorSpace = THREE.SRGBColorSpace; grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.repeat.set(3, 3); grain.anisotropy = 8;
+  return grain;
+}
+function realistic(root: THREE.Object3D, wood = false) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh || Array.isArray(m.material)) return;
+    const old = m.material as THREE.MeshToonMaterial;
+    if ((old as THREE.Material).side === THREE.BackSide) { m.visible = false; return; } // cartoon outline shell
+    if (!old.isMeshToonMaterial) return;
+    const floor = m.geometry.type === "PlaneGeometry" && m.position.y < 0.05 && Math.abs(m.rotation.x + Math.PI / 2) < 0.01 && (m.geometry as THREE.PlaneGeometry).parameters.width > 10;
+    const key = `${old.color.getHexString()}|${old.map?.uuid ?? ""}|${floor}|${wood}`;
+    let n = pbr.get(key);
+    if (!n) { n = new THREE.MeshStandardMaterial({ color: old.color, map: old.map ?? (floor && wood ? grainTex() : null), roughness: floor ? 0.5 : 0.8, metalness: 0.02 }); pbr.set(key, n); }
+    m.material = n;
+  });
+}
+const getSet = (id: SetId, l: Light3D) => { const k = `${id}|${l}`; let g = setCache.get(k); if (!g) { g = buildSet(id, l); dress(g, id, l === "night"); realistic(g, id === "classroom" || id === "room"); shadows(g); setCache.set(k, g); } return g; };
 
 /* ---------------- lighting ---------------- */
 function applyLight(W: World, l: Light3D, indoor: boolean) {
   W.scene.background = skyTexture(l);
-  if (l === "day") { W.amb.color.set(0xffffff); W.amb.intensity = indoor ? 1.45 : 1.25; W.key.color.set(0xfff4e0); W.key.intensity = 2.2; W.rim.color.set(0xb9a4ff); W.rim.intensity = 1.0; }
-  else if (l === "evening") { W.amb.color.set(0xffd2b8); W.amb.intensity = 1.05; W.key.color.set(0xff9d5c); W.key.intensity = 2.0; W.rim.color.set(0xff7ab0); W.rim.intensity = 1.5; }
-  else { W.amb.color.set(0x8fa0ff); W.amb.intensity = indoor ? 0.95 : 0.6; W.key.color.set(0x9db4ff); W.key.intensity = 1.2; W.rim.color.set(0x5f7bff); W.rim.intensity = 1.4; }
+  W.scene.fog = indoor ? null : new THREE.Fog(l === "day" ? 0xcfe9ff : l === "evening" ? 0xc8708a : 0x121c48, 25, 80);
+  W.scene.environmentIntensity = l === "night" ? 0.2 : 0.45;
+  if (l === "day") { W.amb.color.set(0xffffff); W.amb.intensity = indoor ? 0.8 : 0.7; W.key.color.set(0xfff4e0); W.key.intensity = 2.2; W.rim.color.set(0xb9a4ff); W.rim.intensity = 1.0; }
+  else if (l === "evening") { W.amb.color.set(0xffd2b8); W.amb.intensity = 0.6; W.key.color.set(0xff9d5c); W.key.intensity = 2.0; W.rim.color.set(0xff7ab0); W.rim.intensity = 1.5; }
+  else { W.amb.color.set(0x8fa0ff); W.amb.intensity = indoor ? 0.55 : 0.35; W.key.color.set(0x9db4ff); W.key.intensity = 1.2; W.rim.color.set(0x5f7bff); W.rim.intensity = 1.4; }
 }
 
 /* ---------------- main entry ---------------- */
@@ -221,12 +252,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, a: WorldArgs): boolean 
   const add = (o: THREE.Object3D) => { W.scene.add(o); added.push(o); };
   if (!W.renderer.shadowMap.enabled) {
     W.renderer.shadowMap.enabled = true; W.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    W.key.castShadow = true; W.key.shadow.mapSize.set(1024, 1024); W.key.shadow.bias = -0.001; W.key.shadow.normalBias = 0.04;
+    W.key.castShadow = true; W.key.shadow.mapSize.set(2048, 2048); W.key.shadow.radius = 4; W.key.shadow.bias = -0.001; W.key.shadow.normalBias = 0.04;
     Object.assign(W.key.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.5, far: 60 }); W.key.shadow.camera.updateProjectionMatrix();
   }
   add(getSet(setId, light));
   for (const pr of sc.props3d ?? []) {
-    const key = `${sc.id}:${pr.id}:${pr.kind}`; let g = propCache.get(key); if (!g) { g = buildProp(pr.kind); propCache.set(key, g); }
+    const key = `${sc.id}:${pr.id}:${pr.kind}`; let g = propCache.get(key); if (!g) { g = buildProp(pr.kind); realistic(g); propCache.set(key, g); }
     g.position.set(pr.x, 0, pr.z); g.rotation.y = (pr.rot * Math.PI) / 180; g.scale.setScalar(pr.s); add(g);
   }
   const pair = !!a.speaker && !!a.listener && a.speaker.id !== a.listener.id;
