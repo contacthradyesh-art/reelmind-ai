@@ -166,6 +166,7 @@ export default function EditorPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previewAudioRef = useRef<HTMLAudioElement>(null);
   const photoCache = useRef<Map<string, HTMLImageElement>>(new Map());
+  const [downloadExt, setDownloadExt] = useState("mp4");
   const ffmpegRef = useRef<FFmpeg | null>(null);
   const animationRef = useRef<number | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -724,10 +725,11 @@ export default function EditorPage() {
         const liveStream = stream; destination.stream.getAudioTracks().forEach((track) => liveStream.addTrack(track));
         await audioContext.resume();
       }
-      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus") ? "video/webm;codecs=vp9,opus" : "video/webm";
+      // Most current browsers can record MP4 directly, which needs no slow conversion step.
+      const mimeType = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/webm;codecs=vp9,opus"].find((m) => MediaRecorder.isTypeSupported(m)) ?? "video/webm";
       recorder = new MediaRecorder(stream, { mimeType }); recorderRef.current = recorder; chunksRef.current = [];
       recorder.ondataavailable = (event) => { if (event.data.size) chunksRef.current.push(event.data); };
-      const rec = recorder; const recorded = new Promise<Blob>((resolve, reject) => { rec.onerror = () => reject(new Error("Browser recording failed.")); rec.onstop = () => resolve(new Blob(chunksRef.current, { type: "video/webm" })); });
+      const rec = recorder; const recorded = new Promise<Blob>((resolve, reject) => { rec.onerror = () => reject(new Error("Browser recording failed.")); rec.onstop = () => resolve(new Blob(chunksRef.current, { type: mimeType.split(";")[0] })); });
       await musicElement?.play().catch(() => setStatus("Music autoplay block hua; export bina music ke ho sakta hai."));
       recorder.start(250);
       const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("Canvas context unavailable.");
@@ -747,20 +749,22 @@ export default function EditorPage() {
       recorder.stop(); const webmBlob = await recorded;
       stream.getTracks().forEach((track) => track.stop()); stream = undefined;
       musicElement?.pause(); audioSource?.disconnect(); await audioContext?.close(); audioContext = undefined;
-      setStatus("WebM ko MP4 mein convert kar rahe hain…");
+      const save = (blob: Blob, note: string) => { setDownloadUrl(URL.createObjectURL(blob)); setDownloadExt(blob.type.includes("mp4") ? "mp4" : "webm"); setProgress(100); setStatus(note); };
+      if (mimeType.startsWith("video/mp4")) { save(webmBlob, "MP4 ready hai — download karo."); return; }
+      save(webmBlob, "WebM video ready hai, abhi download kar sakte ho. MP4 bhi ban rahi hai…");
+      setProgress(60);
       let ffmpeg = ffmpegRef.current;
       if (!ffmpeg) {
         ffmpeg = new FFmpeg();
-        ffmpeg.on("progress", ({ progress: value }) => setProgress(60 + Math.min(39, Math.round(value * 39))));
+        ffmpeg.on("progress", ({ progress: value }) => setProgress(60 + Math.max(0, Math.min(39, Math.round(value * 39)))));
         const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";
         await ffmpeg.load({ coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, "text/javascript"), wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, "application/wasm") });
         ffmpegRef.current = ffmpeg;
       }
       await ffmpeg.writeFile("input.webm", await fetchFile(webmBlob));
-      await ffmpeg.exec(["-i", "input.webm", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-c:a", "aac", "output.mp4"]);
+      await ffmpeg.exec(["-i", "input.webm", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-c:a", "aac", "output.mp4"]);
       const data = await ffmpeg.readFile("output.mp4");
-      setDownloadUrl(URL.createObjectURL(new Blob([data as BlobPart], { type: "video/mp4" })));
-      setProgress(100); setStatus("MP4 ready hai — download kar sakte ho.");
+      save(new Blob([data as BlobPart], { type: "video/mp4" }), "MP4 ready hai — download karo.");
       await ffmpeg.deleteFile("input.webm").catch(() => undefined); await ffmpeg.deleteFile("output.mp4").catch(() => undefined);
     } catch (error) {
       console.error(error);
@@ -907,7 +911,7 @@ export default function EditorPage() {
           </div>
           <div className="audio-track"><span className="audio-track-label">♫ {musicName || "Music track — upload audio"}</span>{musicUrl && <span className="audio-wave">▂▅▃▇▅▂▆▃▅▇▂▅▃▆▅▂▇▃▅▂▆▃▅▇▂▅▃▆▅▂▇▃▅▂▆▃▅▇</span>}</div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-600"><span>{status}</span>{isExporting && <span>{progress}%</span>}{downloadUrl && <a href={downloadUrl} download="reelmind-reel.mp4" className="rounded-lg bg-emerald-400/10 px-3 py-2 text-xs font-bold text-emerald-200">↓ Download MP4</a>}</div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-600"><span>{status}</span>{isExporting && <span>{progress}%</span>}{downloadUrl && <a href={downloadUrl} download={`reelmind-reel.${downloadExt}`} className="rounded-lg bg-emerald-400/10 px-3 py-2 text-xs font-bold text-emerald-200">↓ Video download ({downloadExt.toUpperCase()})</a>}</div>
         {isExporting && <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-gradient-to-r from-violet-500 to-pink-500 transition-all" style={{ width: `${progress}%` }} /></div>}
       </section>
       <nav className="mobile-bottom-nav">{[...Object.keys(iconByPanel), "Properties"].map((name) => <button key={name} aria-label={name === "Properties" ? "Edit selected item" : panelLabels[name]} onClick={() => openPanel(name)} className={panel === name ? "active" : ""}><span>{name === "Properties" ? "⚙" : iconByPanel[name]}</span><small>{name === "Properties" ? "Edit" : panelLabels[name]}</small></button>)}</nav>
