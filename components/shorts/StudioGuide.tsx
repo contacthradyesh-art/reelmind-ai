@@ -12,10 +12,10 @@ const STEPS: { name: string; tabs: Tool[] }[] = [
 
 const HELP: Record<Tool, { title: string; text: string; next?: Tool; nextLabel?: string }> = {
   templates: { title: "Video shuru karo", text: "Topic likho aur “Poori video banao” dabao. Ya koi template chuno. Baad me sab badal sakte ho.", next: "story", nextLabel: "Script dekho" },
-  story: { title: "Har scene me kya bola jayega", text: "Video ke neeche se scene chuno, phir uska dialogue, speaker aur time badlo.", next: "backgrounds", nextLabel: "Look sajao" },
-  backgrounds: { title: "Peeche ki tasveer", text: "Jo background dabaoge, wo chune hue scene par lagega. 3D jagah chahiye to 3D Set tab kholo.", next: "characters", nextLabel: "Characters chuno" },
-  world: { title: "3D jagah aur camera", text: "Set chuno, phir din/raat, camera aur chaal. Play dabakar asar dekho.", next: "characters", nextLabel: "Characters chuno" },
-  characters: { title: "Kaun dikhega", text: "Character chuno, uske kapde aur baal badlo, aur use scene ka speaker banao.", next: "audio", nextLabel: "Awaaz jodo" },
+  story: { title: "Har scene me kya bola jayega", text: "Video ke neeche se scene chuno, phir uska dialogue, speaker aur time badlo.", next: "characters", nextLabel: "Characters chuno" },
+  backgrounds: { title: "Peeche ki tasveer", text: "Jo background dabaoge, wo chune hue scene par lagega. 3D jagah chahiye to 3D Set tab kholo.", next: "audio", nextLabel: "Awaaz jodo" },
+  world: { title: "3D jagah aur camera", text: "Set chuno, phir din/raat, camera aur chaal. Play dabakar asar dekho.", next: "audio", nextLabel: "Awaaz jodo" },
+  characters: { title: "Kaun dikhega", text: "Character chuno, uske kapde aur baal badlo, aur use scene ka speaker banao.", next: "backgrounds", nextLabel: "Background sajao" },
   elements: { title: "Text aur sticker", text: "Jodne ke baad video par hi ungli ya mouse se khiskao, chhota-bada karo.", next: "audio", nextLabel: "Awaaz jodo" },
   audio: { title: "Voice, music aur sound effects", text: "Har scene ki voice record, upload ya AI se banao. Music aur sound effects bhi yahin hain.", next: "subtitles", nextLabel: "Captions set karo" },
   lyrics: { title: "Gaane wali video", text: "Gaana lagao, lyrics likho ya auto banao, phir Smart Sync se timing milao.", next: "subtitles", nextLabel: "Captions set karo" },

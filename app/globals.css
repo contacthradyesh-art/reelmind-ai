@@ -278,3 +278,6 @@ button:not(:disabled):active { transform:scale(.985); }
 /* Swiping empty canvas scrolls the page; dragging an item or its handles moves the item. */
 .stage-canvas-wrap .cursor-move,.stage-canvas-wrap [class*="cursor-"],.stage-canvas-wrap button { touch-action:none; }
 @media (max-width:760px) { .editor-topbar p { display:none; } }
+
+/* Phones: keep the pinned preview short; Export stays in the header and tool bar. */
+@media (max-width: 1023px) { #preview-box.sticky [data-dl] { display: none; } #preview-box.sticky p { display: none; } }
