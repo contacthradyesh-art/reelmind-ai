@@ -156,7 +156,7 @@ export default function InteractiveCanvasOverlay({
   return (
     <div
       ref={surfaceRef}
-      className="absolute inset-0 z-20 touch-none select-none"
+      className="absolute inset-0 z-20 touch-pan-y select-none"
       onPointerMove={handlePointerMove}
       onPointerUp={endGesture}
       onPointerCancel={endGesture}

@@ -262,3 +262,19 @@ button:not(:disabled):active { transform:scale(.985); }
 .editor-shell .editor-secondary { border:1px solid rgba(167,139,250,.3);border-radius:12px; }
 .editor-shell .editor-rail-btn[aria-pressed="true"],.editor-shell .editor-rail-btn.active { background:linear-gradient(160deg,#4c1d95,#2e1065) !important;box-shadow:inset 0 0 0 1px #8b5cf6;color:#fff;border-radius:14px; }
 .editor-shell .stage-canvas-area canvas { border-radius:14px;box-shadow:0 0 0 2px #a21caf,0 0 42px rgba(192,38,211,.35); }
+
+/* Design Studio on phones: the page scrolls and tool panels open as bottom sheets. */
+@media (max-width:760px) {
+  .editor-shell { height:auto;min-height:100dvh;overflow:visible;padding-bottom:calc(86px + env(safe-area-inset-bottom)); }
+  .editor-topbar { height:auto;flex-wrap:wrap;gap:8px;padding:8px 10px; }
+  .editor-topbar > * { min-width:0;max-width:100%;flex-wrap:wrap; }
+  .editor-workspace { flex:none;height:auto;overflow:visible; }
+  .editor-left { display:contents; }
+  .editor-rail,.editor-content-panel:not(.mobile-open) { display:none; }
+  .editor-stage { min-height:0;overflow:visible; }
+  .stage-canvas-area { height:58svh;min-height:300px; }
+}
+.stage-canvas-wrap button { min-height:0; }
+/* Swiping empty canvas scrolls the page; dragging an item or its handles moves the item. */
+.stage-canvas-wrap .cursor-move,.stage-canvas-wrap [class*="cursor-"],.stage-canvas-wrap button { touch-action:none; }
+@media (max-width:760px) { .editor-topbar p { display:none; } }
