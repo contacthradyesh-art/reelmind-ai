@@ -41,6 +41,6 @@ export const PHOTO_CATEGORIES = CATEGORIES.map((c) => c.label);
 export const isPhotoBackground = (id?: string) => !!id && id.startsWith(PHOTO_PREFIX);
 export const photoBackgroundSrc = (id: string) => {
   const [slug, n] = id.slice(PHOTO_PREFIX.length).split(":");
-  if (slug === "pexels") return `/api/pexels?photo=${n}`;
+  if (slug === "web") return `/api/photos?photo=${n}`;
   return `/backgrounds/${slug}/${n}.webp`;
 };

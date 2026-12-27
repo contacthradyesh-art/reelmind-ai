@@ -11,8 +11,8 @@ const QUERY: Record<string, string> = {
   abstract_flow: "abstract gradient", lowpoly: "business office skyline",
 };
 
-/** Returns the scenes with a real photo chosen for each line. Throws "no-key" when the server has no Pexels key. */
-export async function pexelsBackgrounds(scenes: Scene[], opts: { topic?: string; style?: string; landscape?: boolean }): Promise<Map<string, string>> {
+/** Returns the scenes with a real photo chosen for each line. Throws "no-key" when the server has no Pixabay key. */
+export async function webPhotoBackgrounds(scenes: Scene[], opts: { topic?: string; style?: string; landscape?: boolean }): Promise<Map<string, string>> {
   const out = new Map<string, string>(), used = new Set<number>(), cache = new Map<string, number[]>(), seen = new Set<string>();
   for (let i = 0; i < scenes.length; i++) {
     const s = scenes[i];
@@ -20,13 +20,13 @@ export async function pexelsBackgrounds(scenes: Scene[], opts: { topic?: string;
     const q = QUERY[slug] || "aesthetic background";
     let ids = cache.get(q);
     if (!ids) {
-      const r = await fetch(`/api/pexels?q=${encodeURIComponent(q)}${opts.landscape ? "&o=landscape" : ""}`);
+      const r = await fetch(`/api/photos?q=${encodeURIComponent(q)}${opts.landscape ? "&o=landscape" : ""}`);
       if (!r.ok) throw new Error(r.status === 501 ? "no-key" : "failed");
       ids = ((await r.json()) as { ids: number[] }).ids;
       cache.set(q, ids);
     }
     const id = ids.find((n) => !used.has(n)) ?? ids[0];
-    if (id) { used.add(id); out.set(s.id, `${PHOTO_PREFIX}pexels:${id}`); }
+    if (id) { used.add(id); out.set(s.id, `${PHOTO_PREFIX}web:${id}`); }
   }
   return out;
 }
