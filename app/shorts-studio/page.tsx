@@ -847,8 +847,20 @@ export default function ShortsStudioPage() {
   };
   const autoAllBg = () => {
     const used = new Set<string>(); let prev: string | undefined;
-    applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc, i) => { const c = pickPhotoBackground({ title: sc.title, text: sc.text, mood: sc.mood, topic, style, index: i, used, prevSlug: prev }); prev = c.slug; return { ...sc, backgroundPresetId: c.id }; }) }));
+    applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc, i) => { const c = pickPhotoBackground({ title: sc.title, text: sc.text, mood: sc.mood, topic, style, index: i, used, prevSlug: prev }); prev = c.slug; return { ...sc, backgroundPresetId: c.id, set3d: undefined }; }) }));
     setStatus("Har scene ke liye background apne aap lag gaya.");
+  };
+  /** One tap: backgrounds and acting matched to each line, soft transitions and slow camera moves. */
+  const makeAesthetic = () => {
+    applyProject((pr) => {
+      const used = new Set<string>(); let prev: string | undefined;
+      const scenes = smartAct(pr.scenes).map((sc, i) => {
+        const c = pickPhotoBackground({ title: sc.title, text: sc.text, mood: sc.mood, topic, style, index: i, used, prevSlug: prev }); prev = c.slug;
+        return { ...sc, backgroundPresetId: c.id, set3d: undefined, transition: i ? ("fade" as const) : ("none" as const), camera: i % 2 ? ("pull" as const) : ("push" as const) };
+      });
+      return { ...pr, scenes };
+    });
+    setStatus("Aesthetic reel taiyaar. Play dabakar dekho; pasand na aaye to Undo (↶).");
   };
   const applyAllBg = () => { const id = active.backgroundPresetId; applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc) => ({ ...sc, backgroundPresetId: id })) })); setStatus("Ye background sab scenes me lag gaya."); };
   /** Writes the scenes with Gemini when a key is set, otherwise falls back to the built-in templates. */
@@ -1091,6 +1103,13 @@ export default function ShortsStudioPage() {
         <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1"><ToolRail tab={tab} setTab={setTab} /></div>
         <section id="tool-panel" className="glass min-w-0 rounded-3xl p-4 md:p-5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto">
           <StudioGuide tab={tab} setTab={setTab} voiced={project.scenes.filter((s) => audioNames[s.id]).length} total={project.scenes.length} />
+          {(tab === "templates" || tab === "story" || tab === "backgrounds") && (
+            <div className="mb-4 space-y-2 rounded-2xl border border-fuchsia-400/30 bg-fuchsia-500/10 p-3">
+              <button type="button" onClick={makeAesthetic} className="gradient-button w-full rounded-xl px-3 py-3 text-sm font-bold">✨ Aesthetic Reel banao</button>
+              <p className="text-[11px] text-zinc-300">Har line ke hisab se background, expression aur transition lagta hai.</p>
+              <button type="button" onClick={autoAllBg} className="w-full rounded-xl border border-white/15 px-3 py-2 text-xs font-bold hover:bg-white/5">🖼 Sirf background text ke hisab se badlo</button>
+            </div>
+          )}
 
           {tab === "templates" && (
             <TemplatesPanel topic={topic} setTopic={setTopic} busy={aiBusy} onHistory={loadHistory} onBlank={blankProject} aspect={project.aspect ?? "9:16"} onAspect={changeAspect} onAuto={(o) => void autoVideo(o)} autoBusy={autoBusy} autoLog={autoLog}
