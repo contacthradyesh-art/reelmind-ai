@@ -1,5 +1,6 @@
 "use client";
 
+import { pexelsBackgrounds } from "../../lib/shorts/pexels";
 import { smartAct } from "../../lib/shorts/smart";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -862,6 +863,16 @@ export default function ShortsStudioPage() {
     });
     setStatus("Aesthetic reel taiyaar. Play dabakar dekho; pasand na aaye to Undo (↶).");
   };
+  const loadPexels = async () => {
+    setStatus("Asli photos dhoondh raha hoon...");
+    try {
+      const ids = await pexelsBackgrounds(project.scenes, { topic, style, landscape: project.aspect === "16:9" });
+      applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc) => ids.has(sc.id) ? { ...sc, backgroundPresetId: ids.get(sc.id), set3d: undefined } : sc) }));
+      setStatus(ids.size ? "Asli photos lag gayi (Photos: Pexels)." : "Koi photo nahi mili.");
+    } catch (e) {
+      setStatus((e as Error).message === "no-key" ? "Pexels key nahi hai. Vercel me PEXELS_API_KEY jodo." : "Photos load nahi hui. Internet check karke dobara dabao.");
+    }
+  };
   const applyAllBg = () => { const id = active.backgroundPresetId; applyProject((pr) => ({ ...pr, scenes: pr.scenes.map((sc) => ({ ...sc, backgroundPresetId: id })) })); setStatus("Ye background sab scenes me lag gaya."); };
   /** Writes the scenes with Gemini when a key is set, otherwise falls back to the built-in templates. */
   const generateScenes = async (topicText: string, st: ScriptStyle, count: number): Promise<{ scenes: Scene[]; ai: boolean }> => {
@@ -1108,6 +1119,8 @@ export default function ShortsStudioPage() {
               <button type="button" onClick={makeAesthetic} className="gradient-button w-full rounded-xl px-3 py-3 text-sm font-bold">✨ Aesthetic Reel banao</button>
               <p className="text-[11px] text-zinc-300">Har line ke hisab se background, expression aur transition lagta hai.</p>
               <button type="button" onClick={autoAllBg} className="w-full rounded-xl border border-white/15 px-3 py-2 text-xs font-bold hover:bg-white/5">🖼 Sirf background text ke hisab se badlo</button>
+                    <button type="button" onClick={loadPexels} className="w-full rounded-xl border border-white/15 px-3 py-2 text-xs font-bold hover:bg-white/5">📷 Asli photos lagao (Pexels)</button>
+                    <p className="text-[11px] text-zinc-300">{status}</p>
             </div>
           )}
 
