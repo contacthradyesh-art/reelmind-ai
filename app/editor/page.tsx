@@ -22,7 +22,7 @@ import {
   type SavedEditorProjectSummary,
   type StoredEditorProject
 } from "@/lib/editor/project-storage";
-import { drawElement, ElementsPanel, KitGrid, LayerBar, StylePanel, styleText, type BarAction, type ElementPatch, type Kit } from "@/components/editor/ElementTools";
+import { drawElement, ElementsPanel, KitGrid, LayerBar, PhotoTools, StylePanel, styleText, type BarAction, type ElementPatch, type Kit } from "@/components/editor/ElementTools";
 
 type AnimationName = "fade" | "slide" | "pop" | "bounce" | "float" | "spin" | "shake" | "pulse";
 type AspectRatio = "9:16" | "4:5" | "1:1" | "3:4" | "2:3" | "3:2" | "16:9";
@@ -899,6 +899,7 @@ export default function EditorPage() {
 
         <aside className={`editor-properties ${mobilePanelOpen && panel === "Properties" ? "mobile-properties-open" : ""}`}>
           <div className="mb-5"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-fuchsia-300">Inspector</p><h2 className="mt-1 text-base font-bold">Properties</h2></div>
+          {activeLayer?.src && <PhotoTools src={activeLayer.src} width={activeLayer.w ?? 600} onChange={patchLayer} onError={setStatus} />}
           {activeLayer && !activeLayer.shape && !activeLayer.src && <StylePanel value={activeLayer} onChange={patchLayer} />}
           <div className="space-y-5">
             <div><label className="label">What are you editing?</label><select className="editor-select w-full" value={activeLayer.id} onChange={(e) => setActiveLayerId(e.target.value)}>{activeScene.layers.map((layer) => <option key={layer.id} value={layer.id}>{layer.text || "Text layer"}</option>)}</select></div>

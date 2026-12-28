@@ -155,3 +155,56 @@ export function styleText(ctx: CanvasRenderingContext2D, el: Style & { color: st
   if (el.effect === "shadow") { ctx.shadowColor = "rgba(0,0,0,.65)"; ctx.shadowBlur = size * 0.12; ctx.shadowOffsetX = ctx.shadowOffsetY = size * 0.09; }
   if (el.effect === "neon") { ctx.shadowColor = el.color; ctx.shadowBlur = size * 0.9; ctx.fillStyle = "#ffffff"; }
 }
+
+type Edit = "cut" | "square" | "portrait" | "circle" | "flip";
+
+/** Canva-style photo actions. Each one redraws the picture, so Undo brings the old one back. */
+async function editPhoto(src: string, kind: Edit): Promise<{ src: string; ratio: number }> {
+  const img = new Image(); img.src = src; await img.decode();
+  const W = img.naturalWidth, H = img.naturalHeight;
+  let w = W, h = H;
+  if (kind === "square" || kind === "circle") w = h = Math.min(W, H);
+  if (kind === "portrait") { w = Math.min(W, Math.round(H * 0.8)); h = Math.round(w / 0.8); }
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d", { willReadFrequently: true })!;
+  if (kind === "circle") { x.beginPath(); x.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2); x.clip(); }
+  if (kind === "flip") { x.translate(w, 0); x.scale(-1, 1); }
+  x.drawImage(img, (w - W) / 2, (h - H) / 2);
+  if (kind === "cut") {
+    // Flood fill inwards from the edges, removing pixels close to the corner colours. Good for plain backdrops.
+    const d = x.getImageData(0, 0, w, h), a = d.data, seen = new Uint8Array(w * h);
+    const refs = [0, w - 1, w * (h - 1), w * h - 1].map((p) => [a[p * 4], a[p * 4 + 1], a[p * 4 + 2]]);
+    const stack: number[] = [];
+    for (let i = 0; i < w; i++) stack.push(i, w * (h - 1) + i);
+    for (let j = 0; j < h; j++) stack.push(w * j, w * j + w - 1);
+    while (stack.length) {
+      const p = stack.pop()!;
+      if (seen[p]) continue;
+      seen[p] = 1;
+      const k = p * 4;
+      if (a[k + 3] && !refs.some(([r, g, b]) => Math.abs(a[k] - r) + Math.abs(a[k + 1] - g) + Math.abs(a[k + 2] - b) < 70)) continue;
+      a[k + 3] = 0;
+      const col = p % w;
+      if (col) stack.push(p - 1);
+      if (col < w - 1) stack.push(p + 1);
+      if (p >= w) stack.push(p - w);
+      if (p < w * (h - 1)) stack.push(p + w);
+    }
+    x.putImageData(d, 0, 0);
+  }
+  return { src: c.toDataURL("image/webp", 0.9), ratio: h / w };
+}
+
+export function PhotoTools({ src, width, onChange, onError }: { src: string; width: number; onChange: (p: ElementPatch) => void; onError: (m: string) => void }) {
+  const run = (kind: Edit) => editPhoto(src, kind).then((r) => onChange({ src: r.src, w: width, h: Math.round(width * r.ratio) }), () => onError("Is photo par ye kaam nahi ho paya."));
+  const items: [Edit, string][] = [["cut", "✂ Background hatao"], ["square", "⬛ Square crop"], ["portrait", "▮ 4:5 crop"], ["circle", "⚪ Gol crop"], ["flip", "⇋ Palto"]];
+  return (
+    <div className="mb-3 space-y-2 rounded-2xl border border-fuchsia-400/30 bg-fuchsia-500/10 p-3">
+      <p className="text-xs font-bold">🖼 Photo tools</p>
+      <div className="grid grid-cols-2 gap-2">
+        {items.map(([k, label]) => <button key={k} type="button" onClick={() => run(k)} className={`rounded-xl border border-white/15 px-2 py-2 text-[11px] font-bold hover:bg-white/10 ${k === "cut" ? "col-span-2" : ""}`}>{label}</button>)}
+      </div>
+      <p className="text-[10px] text-zinc-400">Background hatana saade, ek rang wale background par achha chalta hai. Galti ho to Undo dabao.</p>
+    </div>
+  );
+}
