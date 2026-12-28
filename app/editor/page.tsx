@@ -22,7 +22,7 @@ import {
   type SavedEditorProjectSummary,
   type StoredEditorProject
 } from "@/lib/editor/project-storage";
-import { drawElement, ElementsPanel, LayerBar, StylePanel, styleText, type BarAction, type ElementPatch, type Kit } from "@/components/editor/ElementTools";
+import { drawElement, ElementsPanel, KitGrid, LayerBar, StylePanel, styleText, type BarAction, type ElementPatch, type Kit } from "@/components/editor/ElementTools";
 
 type AnimationName = "fade" | "slide" | "pop" | "bounce" | "float" | "spin" | "shake" | "pulse";
 type AspectRatio = "9:16" | "4:5" | "1:1" | "3:4" | "2:3" | "3:2" | "16:9";
@@ -843,6 +843,8 @@ export default function EditorPage() {
               </div>
             </div>}
             {panel === "Templates" && <div className="space-y-3">
+              <p className="text-xs font-bold text-fuchsia-300">⭐ Best templates (har cheez edit hoti hai)</p>
+              <KitGrid onKit={applyKit} />
               <div className="rounded-xl border border-fuchsia-400/20 bg-fuchsia-400/5 p-3"><b className="text-sm">Choose a template to get started</b><p className="mt-1 text-xs leading-5 text-zinc-400">Click a design, then replace the text and upload your photo. All {viralTemplates.length} designs are editable.</p></div>
               <input className="editor-input" aria-label="Search templates" placeholder="Search templates…" value={templateQuery} onChange={(event) => setTemplateQuery(event.target.value)} />
               <select aria-label="Template category" className="editor-select w-full" value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>{templateCategories.map((category) => <option key={category}>{category}</option>)}</select>

@@ -34,12 +34,40 @@ const grad = (a: string, b: string) => `linear-gradient(135deg, ${a}, ${b})`;
 const word = (text: string, y: number, fontSize: number, color = "#ffffff", fontFamily = "Poppins"): KitItem => ({ text, y, fontSize, color, fontFamily });
 const box = (shape: Shape, y: number, w: number, h: number, color: string, x = 50): KitItem => ({ shape, y, w, h, color, x });
 const KITS: Kit[] = [
+  { name: "Study Motivation", background: grad("#0f0c29", "#302b63"), items: [word("DAY 01", 14, 60, "#ffd23f", "Poppins"), word("PADHAI\nSHURU KARO", 36, 130, "#ffffff", "Anton"), box("line", 52, 300, 12, "#ffd23f", 50), word("Aaj ka ek ghanta\nkal ki naukri", 64, 60, "#c7c3ff", "Poppins")] },
+  { name: "Exam Countdown", background: grad("#200122", "#6f0000"), items: [word("UPSSSC PET", 14, 76, "#ffffff", "Poppins"), box("circle", 40, 560, 560, "#ffffff", 50), word("30", 37, 230, "#6f0000", "Anton"), word("DIN BAAKI", 49, 58, "#6f0000", "Poppins"), box("pill", 74, 640, 150, "#ffd23f", 50), word("Revision plan dekho", 74, 54, "#200122", "Poppins")] },
+  { name: "Salon Offer", background: grad("#2b1b17", "#b76e79"), items: [word("Glow Salon", 16, 120, "#ffe8d6", "Dancing Script"), word("FESTIVE OFFER", 32, 86, "#ffffff", "Bebas Neue"), box("circle", 52, 430, 430, "#ffe8d6", 50), word("30%\nOFF", 52, 110, "#7a3b46", "Anton"), box("pill", 78, 700, 150, "#ffffff", 50), word("Aaj hi book karo", 78, 58, "#7a3b46", "Poppins")] },
+  { name: "Cafe Menu", background: grad("#1b120c", "#6f4e37"), items: [word("Aaj ka Menu", 13, 110, "#f5deb3", "Dancing Script"), box("line", 21, 500, 8, "#f5deb3", 50), word("Masala Chai   20", 34, 62, "#ffffff", "Poppins"), word("Cold Coffee   60", 44, 62, "#ffffff", "Poppins"), word("Veg Sandwich  50", 54, 62, "#ffffff", "Poppins"), word("Maggi         40", 64, 62, "#ffffff", "Poppins"), box("pill", 82, 560, 140, "#f5deb3", 50), word("Zaroor aaiye", 82, 56, "#3b2414", "Poppins")] },
+  { name: "Festival", background: grad("#f12711", "#f5af19"), items: [box("star", 16, 200, 200, "#fff3b0", 50), word("Shubh\nDeepawali", 40, 160, "#ffffff", "Dancing Script"), word("Khushiyon bhara tyohaar", 62, 56, "#fff3b0", "Poppins"), box("pill", 80, 620, 140, "#7a1f00", 50), word("Aapka naam", 80, 56, "#ffffff", "Poppins")] },
+  { name: "Hiring", background: grad("#004e92", "#000428"), items: [word("WE ARE", 18, 90, "#9fd3ff", "Bebas Neue"), word("HIRING", 30, 230, "#ffffff", "Anton"), box("rect", 54, 760, 260, "#ffd23f", 50), word("Sales Staff\nFull time", 54, 66, "#000428", "Poppins"), box("pill", 78, 620, 140, "#ffffff", 50), word("Apply karo", 78, 58, "#004e92", "Poppins")] },
+  { name: "History Fact", background: grad("#3e2b1a", "#a67c52"), items: [word("KYA AAP JAANTE HAIN?", 15, 64, "#ffe9b0", "Bebas Neue"), box("rect", 45, 900, 620, "#f3e2b8", 50), word("Ashok ne\nKalinga yuddh\nke baad\nraasta badla", 45, 72, "#3e2b1a", "Georgia"), word("Follow karo", 80, 58, "#ffffff", "Poppins")] },
+  { name: "Minimal", background: grad("#f7f5f0", "#e8e2d6"), items: [box("circle", 30, 420, 420, "#e07a5f", 50), word("Less noise.", 58, 110, "#1f1f1f", "Georgia"), word("More focus.", 67, 110, "#e07a5f", "Georgia"), box("line", 78, 200, 8, "#1f1f1f", 50)] },
+  { name: "Neon Night", background: grad("#000000", "#1a0033"), items: [box("pill", 28, 860, 260, "#ff2bd6", 50), box("pill", 28, 836, 236, "#12001f", 50), word("TONIGHT", 28, 140, "#ff8bea", "Anton"), word("LIVE MUSIC", 48, 130, "#2ee6ff", "Bebas Neue"), word("8 PM se", 60, 70, "#ffffff", "Poppins"), box("line", 70, 600, 10, "#2ee6ff", 50)] },
+  { name: "Gym", background: grad("#111111", "#434343"), items: [word("NO EXCUSES", 20, 150, "#ffffff", "Anton"), box("rect", 40, 800, 30, "#d4ff00", 50), word("Aaj se shuru", 52, 80, "#d4ff00", "Poppins"), word("Pehla hafta free", 64, 62, "#ffffff", "Poppins"), box("pill", 80, 620, 140, "#d4ff00", 50), word("Join karo", 80, 60, "#111111", "Poppins")] },
   { name: "Sale", background: grad("#ff512f", "#dd2476"), items: [box("star", 22, 420, 420, "#ffd23f"), word("50%\nOFF", 22, 90, "#7a1030", "Anton"), word("MEGA SALE", 50, 150, "#ffffff", "Anton"), word("Sirf is hafte", 62, 56), box("pill", 80, 620, 150, "#ffffff"), word("Abhi kharido", 80, 62, "#dd2476")] },
   { name: "Quote", background: grad("#0f2027", "#2c5364"), items: [word("“", 24, 260, "#ffd23f", "Anton"), word("Mehnat itni karo\nki kismat bhi\nsaath de", 46, 80), box("line", 66, 260, 12, "#ffd23f"), word("— Aapka naam", 73, 46, "#b9d6e2")] },
   { name: "YouTube", background: grad("#141e30", "#243b55"), items: [box("rect", 30, 900, 260, "#e52d27"), word("SACH KYA HAI?", 30, 112, "#ffffff", "Anton"), word("Poora video dekho", 50, 64, "#ffd23f"), { ...box("triangle", 68, 180, 160, "#ffffff"), rotation: 90 }] },
   { name: "Birthday", background: grad("#8e2de2", "#4a00e0"), items: [box("circle", 18, 130, 130, "#ff4fa3", 18), box("circle", 14, 100, 100, "#ffd23f", 80), box("circle", 84, 120, 120, "#2ee6ff", 78), word("Happy\nBirthday", 40, 150, "#ffffff", "Dancing Script"), box("pill", 66, 600, 140, "#ffd23f"), word("Naam likho", 66, 60, "#3b1070")] },
 ];
 const BACKGROUNDS = [grad("#8e2de2", "#4a00e0"), grad("#ff512f", "#dd2476"), grad("#11998e", "#38ef7d"), grad("#f7971e", "#ffd200"), grad("#2193b0", "#6dd5ed"), grad("#141e30", "#243b55"), grad("#ee9ca7", "#ffdde1"), "#ffffff", "#000000"];
+
+/** Small live preview of each ready design, drawn from the same items that get placed on the page. */
+export function KitGrid({ onKit }: { onKit: (k: Kit) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {KITS.map((k) => (
+        <button key={k.name} type="button" onClick={() => onKit(k)} className="overflow-hidden rounded-xl border border-white/10 text-left hover:border-fuchsia-400">
+          <span className="relative block aspect-[4/5] overflow-hidden" style={{ background: k.background, containerType: "inline-size" }}>
+            {k.items.map((it, i) => (
+              <span key={i} className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-pre text-center font-bold leading-tight" style={{ left: `${it.x ?? 50}%`, top: `${it.y}%`, ...(it.text ? { color: it.color, fontFamily: it.fontFamily, fontSize: `${(it.fontSize ?? 60) / 10.8}cqw` } : { width: `${(it.w ?? 0) / 10.8}cqw`, height: `${(it.h ?? 0) / 10.8}cqw`, background: it.color, transform: `translate(-50%,-50%) rotate(${it.rotation ?? 0}deg)`, translate: "0 0", borderRadius: it.shape === "circle" || it.shape === "pill" ? 999 : 4, clipPath: it.shape === "star" ? "polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)" : it.shape === "triangle" ? "polygon(50% 0,100% 100%,0 100%)" : undefined }) }}>{it.text}</span>
+            ))}
+          </span>
+          <span className="block px-2 py-1.5 text-[11px] font-bold">{k.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function ElementsPanel({ onAdd, onError, onBackground, onKit }: { onAdd: (el: ElementPatch) => void; onError: (m: string) => void; onBackground: (bg: string) => void; onKit: (k: Kit) => void }) {
   return (
@@ -48,9 +76,7 @@ export function ElementsPanel({ onAdd, onError, onBackground, onKit }: { onAdd: 
         <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) readImage(f).then(onAdd, () => onError("Ye photo khul nahi payi. JPG ya PNG try karo.")); }} />
       </label>
       <p className="text-xs font-bold text-zinc-300">Taiyar design (ek tap)</p>
-      <div className="grid grid-cols-2 gap-2">
-        {KITS.map((k) => <button key={k.name} type="button" onClick={() => onKit(k)} style={{ background: k.background }} className="h-16 rounded-xl text-sm font-extrabold text-white">{k.name}</button>)}
-      </div>
+      <KitGrid onKit={onKit} />
       <p className="text-[10px] text-zinc-500">Is page ka design badal dega. Undo se wapas aa jayega.</p>
       <p className="text-xs font-bold text-zinc-300">Background</p>
       <div className="grid grid-cols-5 gap-2">
