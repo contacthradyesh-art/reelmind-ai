@@ -56,6 +56,11 @@ export default function CaptionPicker({ cfg, setCfg }: { cfg: CaptionConfig; set
   const moved = cfg.offX !== 0 || cfg.offY !== 0;
   return (
     <div className="space-y-5">
+      <div className="grid grid-cols-3 gap-2">
+        {([["⚡ Reel", "hormozi", "panel"], ["🎤 Karaoke", "karaoke", "panel"], ["✨ Simple", "minimal", "panel"]] as const).map(([label, style, pos]) => (
+          <button key={style} type="button" aria-pressed={cfg.style === style} onClick={() => setCfg({ ...cfg, style, pos, offX: 0, offY: 0 })} className={`rounded-xl border px-2 py-2.5 text-xs font-bold ${cfg.style === style ? "border-fuchsia-400 bg-fuchsia-500/20" : "border-white/15 hover:bg-white/5"}`}>{label}</button>
+        ))}
+      </div>
       <div className="space-y-4">
         <div className="rounded-xl border border-fuchsia-300/30 bg-fuchsia-500/10 px-4 py-3 text-xs text-fuchsia-100">✋ Seedha video preview me caption ko <b>ungli ya mouse se khinch kar</b> kahin bhi rakh sakte ho. Beech me aate hi guide line dikhegi.</div>
 

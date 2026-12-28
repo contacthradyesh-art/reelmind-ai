@@ -12,7 +12,7 @@ export type CaptionConfig = {
 };
 
 export const DEFAULT_CAPTION: CaptionConfig = {
-  style: "karaoke", pos: "panel", size: "m", color: "auto", upper: false,
+  style: "hormozi", pos: "panel", size: "l", color: "#ffd60a", upper: false,
   font: "poppins", textColor: "auto", strokeColor: "auto", strokeScale: 1, shadow: false, bgColor: "none", tracking: 0, offX: 0, offY: 0,
 };
 
@@ -150,7 +150,16 @@ export function drawCaption(ctx: Ctx, rawText: string, progress: number, speaker
 
   let toks = words.map((w, i) => ({ w, i }));
   if (style === "pop") toks = [toks[active]];
-  else if (style === "hormozi") { const cs = Math.floor(active / 3) * 3; toks = toks.slice(cs, cs + 3); }
+  else if (style === "hormozi") {
+    let start = 0, end = 0;
+    for (; end < words.length; end++) {
+      if (end - start + 1 === 3 || /[,;:.!?।]$/.test(words[end]) || end === words.length - 1) {
+        if (active <= end) break;
+        start = end + 1;
+      }
+    }
+    toks = toks.slice(start, end + 1);
+  }
 
   const fnt = fontById(cfg.font);
   const weight = style === "cinematic" ? `italic ${fnt.weight}` : `${fnt.weight}`;
